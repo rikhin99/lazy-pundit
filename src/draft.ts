@@ -31,6 +31,7 @@ import {
   GATE_RETRIES,
   type GatedProse,
   gatedProse,
+  gateNames,
 } from "./llm-gate.ts";
 import { renderLlmProseFile } from "./llm-prose-file.ts";
 import {
@@ -65,7 +66,6 @@ import {
   houseRuleOutcomes,
   leagueFileChangeWarnings,
   sentStakes,
-  stakesSectionNames,
   stakesWarnings,
 } from "./stakes.ts";
 import { stripTags } from "./validator.ts";
@@ -218,16 +218,8 @@ export async function draft(
     const config =
       (await readConfig(deps)) ?? configSchema.parse({ format: CONFIG_FORMAT });
     warn([...sent.warnings, ...loreSizeWarning(ctx, config)]);
-    // The LLM may cite only what it was sent; a pundit may cite any section.
-    const gateNames: ValidatorNames = {
-      ...names,
-      sections: {
-        ...names.sections,
-        lore: sent.lore.sections.map((s) => s.name),
-        log: stakesSectionNames(stakesSent).log,
-      },
-    };
-    outcome = await llmProse(ctx, gateNames, data, {
+    const sentNames = gateNames(names, sent.lore, stakesSent);
+    outcome = await llmProse(ctx, sentNames, data, {
       deps,
       config,
       key: anthropicApiKey.value,
@@ -345,7 +337,7 @@ async function draftExists(
  * Each team's blurb in the season's last published ranking before `week`,
  * tags stripped. None before the first publish.
  */
-async function lastBlurbs(
+export async function lastBlurbs(
   dir: string,
   week: number,
 ): Promise<LastBlurbs | undefined> {

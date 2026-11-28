@@ -178,6 +178,25 @@ export function personaRecord(p: Persona): PersonaRecord {
   };
 }
 
+/**
+ * The persona a draft recorded, as a revision writes in it: the inverse of
+ * `personaRecord`, the preset's own style note coming from `PRESETS`.
+ */
+export function personaFromRecord(r: PersonaRecord): Persona {
+  const [min = 2, max = min] = r.length.split("-").map(Number);
+  return {
+    preset: r.preset,
+    swearing: r.swearing,
+    teasing: r.teasing,
+    formality: r.formality,
+    shape: r.shape,
+    length: { min, max },
+    intro: r.intro === "on",
+    styleNote: r.style_note ?? "",
+    familyLeagueRelaxed: r.family_league_relaxed,
+  };
+}
+
 /** Where the workspace's pundit keeps their persona. */
 export function personaPath(ws: Workspace): string {
   return join(punditDir(ws), "persona.md");

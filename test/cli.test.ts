@@ -258,6 +258,52 @@ test("draft before any week is scored points to the teams' stats, not a starting
   expect(stdout.split("\n")[1]).toBe("See the teams' stats: lazy-pundit table");
 });
 
+test("revise with no key, or a target no team matches, prints the refusal, fails and writes nothing", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  const { path } = await draft(dir, deps);
+  const before = await readFile(path, "utf8");
+
+  const noKey = await cli(dir, ["revise", "Bench Mob", "make it meaner"]);
+  const noTeam = await cli(dir, ["revise", "Bench Mobb", "x"], "", undefined, {
+    ANTHROPIC_API_KEY: "sk-ant-api03-test-key",
+  });
+
+  expect(noKey.code).toBe(1);
+  expect(noKey.stderr.trim()).toMatch(
+    /^No Anthropic key, so revise can't run: set ANTHROPIC_API_KEY, or add anthropic_api_key to .*credentials\.yaml\. Or revise the blurb with an outside LLM, then run lazy-pundit check\.$/,
+  );
+  expect(noTeam.code).toBe(1);
+  expect(noTeam.stderr.trim()).toBe(
+    'No team in week-08.md matches "Bench Mobb": use a team\'s name, a nickname or its place, 1 to 12.',
+  );
+  expect(await readFile(path, "utf8")).toBe(before);
+});
+
+test("revise at the spend cap prints the stop with its fix on a line of its own, fails and writes nothing", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  const { path } = await draft(dir, deps);
+  const before = await readFile(path, "utf8");
+  const home = await mkdtemp(join(tmpdir(), "lazy-pundit-home-"));
+  await mkdir(join(home, ".config", "lazy-pundit"), { recursive: true });
+  // The CLI's clock is the real one, so this month is at the $5 cap.
+  const now = new Date();
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  await writeFile(
+    join(home, ".config", "lazy-pundit", "spend.yaml"),
+    `format: 1\nmonths:\n  ${month}: 5\n`,
+  );
+
+  const { code, stdout } = await cli(dir, ["revise", "1", "x"], "", home, {
+    ANTHROPIC_API_KEY: "sk-ant-api03-test-key",
+  });
+
+  expect(code).toBe(1);
+  expect(stdout).toMatch(
+    /^The next LLM call could cost up to \$\d+\.\d\d, and \$5\.00 of this month's \$5\.00 spend cap is spent, so it wasn't made: raise the cap with lazy-pundit setup cap, or wait for next month\.\nThe revision stopped, so the draft is unchanged\.\n$/,
+  );
+  expect(await readFile(path, "utf8")).toBe(before);
+});
+
 test("refresh of a week-0 draft after a method change says the platform's order stays", async () => {
   const { dir } = await fearTheTurtle(1);
   const replay = { LAZY_PUNDIT_REPLAY: await preseasonReplay() };

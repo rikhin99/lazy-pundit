@@ -4,6 +4,10 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 
 ## 0.1.3
 
+### Added
+
+- `lazy-pundit revise <team> "<instruction>"` has the LLM revise one team's blurb in the latest draft, such as `revise "Gus Bus" "make it meaner"`. Name the team by its name, a nickname or its place in your order. It writes in the persona the draft was written in, so a family league's limits still hold, goes through the same checks as a draft, and may say where the team sits in your order now. You see the old and new blurb and answer y/n (`--yes` skips the question). A revision that keeps failing the check, or that the LLM declines because the stat you asked for isn't in the evidence, changes nothing and says why. It needs an Anthropic key and counts toward the spend cap; it can't revise the intro yet, or a preseason draft.
+
 ### Changed
 
 - Setup now says what lore is for and what to write in it. The comment at the top of a new `lore.md` lists the kinds of entry worth writing (league history, each manager's titles and habits, relationships and rivalries, running jokes) under the section each goes in, and the lore step ends by pointing you there. `draft` notes when `lore.md` has no entries yet, with its full path, and `setup`'s checklist reads `lore: done, no entries yet`. An older workspace's `lore.md` keeps its comment: re-run `setup lore` to get the new one, which shows the change and asks before writing it (#138).

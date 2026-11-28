@@ -7,25 +7,25 @@ import { type Persona, PRESETS } from "./persona.ts";
 import type { EvidenceValue } from "./validator/types.ts";
 
 /**
- * The standing instructions for a first draft: the claim rules, what not to
- * say and the reply format. It holds nothing about the league, so it stays
- * the same from call to call.
+ * The claim rules every prompt states, with `order` (what may be said of a
+ * team's place in the power ranking) as the rule after the citation ones.
  */
-export const FIRST_DRAFT_SYSTEM = `You write the blurbs for a fantasy football league's weekly power ranking: one short blurb per team, plus a week intro about the whole league unless the persona turns it off. A pundit in the league edits your draft, decides the order and publishes it to the league's group chat.
-
-Claims must be cited
+export function claimRules(order: string): string {
+  return `Claims must be cited
 - A claim is any checkable statement of fact: a number, a score, a record, a rank, a streak, a result ("beat", "lost to"), a margin, a player's points, or a superlative ("the league's top scorer", "worst defence").
 - Wrap every claim in square brackets and cite the evidence ID it comes from, straight after the bracket: [7-1]{ev=record}, [beat]{ev=w8.result} [Pirates]{ev=w8.opponent} by [5.5]{ev=w8.margin}, [Jaxson Dart]{ev=w8.top} put up [19.42]{ev=w8.top_points}.
 - The bracketed words must state the evidence value: the number as given (rounding to one decimal place is fine), the record, the team's or player's name.
 - In a team's blurb a bare ID is that team's stat. Cite another team's stat as <team id>/<id>, such as {ev=sleeper:4/record}, and a league-wide item by its wk. ID. In the week intro, cite every team stat in the <team id>/<id> form.
 - A superlative needs a rank or league item behind it: [the league's top scorer]{ev=pf_rank} only when pf_rank is 1.
 - Never write a claim without a citation, and never state a fact that isn't in the evidence or, for a personal fact, in the lore. If they don't support something, leave it out.
-- Don't say where a team sits in this power ranking, how far it rose or fell, or which tier it's in: the pundit hasn't set the order yet. Standings ranks from the evidence (standing, pf_rank and the like) are fine.
+- ${order}
 - State a personal fact about a manager (a job, family, habit, relationship or history) only from the lore or the stakes in the prompt, and tag it with the section it came from, as {lore=<section>} or, from the stakes, {stakes=<section>} or {log=w<N>}: [the league's dentist]{lore=manager:bo}. With no lore on it, say nothing about the managers as people beyond their names. Never invent a personal fact.
 - Money, prizes and punishments come only from the Stakes part of the prompt. With no Stakes part, say nothing about them either way. When it says bragging rights only, mention no money, prize or punishment at all. Otherwise cite a stakes number by its evidence ID, anything else under Stakes as {stakes=<section>} (a house rule's id or the name after ###), and a Log entry as {log=w<N>} for its week: [the bye-fine rule]{stakes=bye-fines}, [paid up last week]{log=w7}. A joke rule may be played for laughs; a serious one isn't mocked.
-- Opinions, jokes and predictions need no citation, as long as they claim no fact.
+- Opinions, jokes and predictions need no citation, as long as they claim no fact.`;
+}
 
-Reading the evidence
+/** How every prompt says to read the evidence pack's IDs. */
+export const READING_THE_EVIDENCE = `Reading the evidence
 - record is wins-losses(-ties); allplay is the record had the team played every other team every week; streak is W, L or T and the run length.
 - Every rank counts from the highest value: rank 1 has the most (for pa_rank, the most points scored against it). standing is the place in the league standings.
 - w<N>. IDs are that week's stats; w<N>.top, .zeros and .benchmiss name players, with their points under _points.
@@ -35,7 +35,18 @@ Reading the evidence
 - rival is the team's rival in this week's rivalry week, next_rival its rival next week; wk.rivalry.<n> names the two teams of this week's rivalry n, and wk.rivalry.<n>.winner the one that won it.
 - platform.playoff_spots, platform.playoff_start and platform.faab_budget are the platform's own settings: how many teams make the playoffs, the week they start and the FAAB budget. platform.trade_deadline is the trade deadline, there only while it's coming up: the last week trades are allowed, or the day they stop.
 - playoffs is clinched_bye, clinched or eliminated, and is there only when settled. A team with no playoffs ID has no status to state: playoff words about it are wrong claims. Say only clinched a spot, clinched a bye or eliminated; looser phrases such as "playoff lock" or "on the bubble" can never pass.
-- knocked_out is the winners-bracket round the team lost in, and is there only once it's out. Such a team was eliminated, or knocked out of the playoffs, even though its playoffs still says it clinched; cite knocked_out for that.
+- knocked_out is the winners-bracket round the team lost in, and is there only once it's out. Such a team was eliminated, or knocked out of the playoffs, even though its playoffs still says it clinched; cite knocked_out for that.`;
+
+/**
+ * The standing instructions for a first draft: the claim rules, what not to
+ * say and the reply format. It holds nothing about the league, so it stays
+ * the same from call to call.
+ */
+export const FIRST_DRAFT_SYSTEM = `You write the blurbs for a fantasy football league's weekly power ranking: one short blurb per team, plus a week intro about the whole league unless the persona turns it off. A pundit in the league edits your draft, decides the order and publishes it to the league's group chat.
+
+${claimRules("Don't say where a team sits in this power ranking, how far it rose or fell, or which tier it's in: the pundit hasn't set the order yet. Standings ranks from the evidence (standing, pf_rank and the like) are fine.")}
+
+${READING_THE_EVIDENCE}
 
 Reply format
 Reply with nothing but the sections below, each a heading line then its text, in any order:
@@ -50,7 +61,7 @@ Write one section for every team listed, using its team id exactly as given.`;
  * holds, or nothing when it holds none: those scores can still change, so
  * the week gets no result, only "so far".
  */
-function inProgressBlock(ctx: DraftContext): string {
+export function inProgressBlock(ctx: DraftContext): string {
   const week = ctx.inProgressWeek;
   if (week === undefined) return "";
   return [
@@ -64,7 +75,7 @@ function inProgressBlock(ctx: DraftContext): string {
  * or nothing when there are none: the intro already opens with a line for
  * each, and a carried blurb may state the result as it was.
  */
-function correctionsBlock(ctx: DraftContext): string {
+export function correctionsBlock(ctx: DraftContext): string {
   const ids = Object.keys(ctx.evidence.league).filter((id) =>
     /^w\d+\.correction$/.test(id),
   );
@@ -75,8 +86,14 @@ function correctionsBlock(ctx: DraftContext): string {
   ].join("\n");
 }
 
-/** The material for one first draft: the persona, the teams and their evidence. */
-export function firstDraftPrompt(ctx: DraftContext): string {
+/**
+ * Each evidence item as an `id: value` line, a value naming teams shown by
+ * their names.
+ */
+export function evidenceLines(
+  ctx: DraftContext,
+  ev: Record<string, EvidenceValue>,
+): string[] {
   const names = new Map(ctx.teams.map((t) => [t.id, t.name]));
   const shown = (v: EvidenceValue) => {
     if (typeof v !== "string") return v;
@@ -85,9 +102,18 @@ export function firstDraftPrompt(ctx: DraftContext): string {
       ? ids.map((id) => names.get(id)).join(", ")
       : v;
   };
-  const lines = (ev: Record<string, EvidenceValue>) =>
-    Object.entries(ev).map(([id, v]) => `${id}: ${shown(v)}`);
+  return Object.entries(ev).map(([id, v]) => `${id}: ${shown(v)}`);
+}
 
+/**
+ * Each team's part of a prompt: its name, managers and evidence, with `extra`
+ * evidence after the pack's (a revision's order evidence), then its last
+ * published blurb.
+ */
+export function teamBlocks(
+  ctx: DraftContext,
+  extra: Partial<Record<TeamId, Record<string, EvidenceValue>>> = {},
+): string {
   const teams = ctx.teams.map((t) => {
     const by =
       t.managers.length > 0
@@ -96,7 +122,8 @@ export function firstDraftPrompt(ctx: DraftContext): string {
     const last = ctx.lastBlurbs?.blurbs[t.id];
     return [
       `### ${t.name} (team id ${t.id})${by}`,
-      ...lines(ctx.evidence.teams[t.id] ?? {}),
+      ...evidenceLines(ctx, ctx.evidence.teams[t.id] ?? {}),
+      ...evidenceLines(ctx, extra[t.id] ?? {}),
       ...(last
         ? [
             `Its blurb in the week ${ctx.lastBlurbs?.week} ranking, for continuity only. Its facts are from then: don't repeat them as this week's.`,
@@ -105,27 +132,50 @@ export function firstDraftPrompt(ctx: DraftContext): string {
         : []),
     ].join("\n");
   });
+  return teams.join("\n\n");
+}
 
+/**
+ * What every prompt opens with, through the league-wide items: the league
+ * and week, the in-progress and corrections parts when they apply, the
+ * persona with `bestLine`'s sentence (as `personaInstructions` takes it),
+ * the lore and the stakes. Each line is followed by a blank one.
+ */
+export function promptHead(
+  ctx: DraftContext,
+  bestLine: (what: string, unit: string) => string,
+): string[] {
   const lore = loreBlock(ctx);
   const stakes = stakesBlock(ctx);
   const inProgress = inProgressBlock(ctx);
   const drastic = correctionsBlock(ctx);
-
   return [
     `League: ${ctx.league}, ${ctx.season} season, after week ${ctx.week}.`,
     "",
     ...(inProgress ? [inProgress, ""] : []),
     ...(drastic ? [drastic, ""] : []),
     "## Persona",
-    personaInstructions(ctx.persona),
+    personaInstructions(ctx.persona, bestLine),
     "",
     ...(lore ? [lore, ""] : []),
     ...(stakes ? [stakes, ""] : []),
     "## League-wide items",
-    ...lines(ctx.evidence.league),
+    ...evidenceLines(ctx, ctx.evidence.league),
     "",
+  ];
+}
+
+/** The material for one first draft: the persona, the teams and their evidence. */
+export function firstDraftPrompt(ctx: DraftContext): string {
+  return [
+    ...promptHead(
+      ctx,
+      // The style pages quote only the first sentence or bullet (#145).
+      (what, unit) =>
+        `Open ${what} with its best line, since the shared graphics show only the first ${unit}. The best line is often a stat or a result, not a lore line.`,
+    ),
     "## Teams",
-    teams.join("\n\n"),
+    teamBlocks(ctx),
   ].join("\n");
 }
 
@@ -262,7 +312,7 @@ export function rewritePrompt(
 }
 
 /** Each fault in a section, as the LLM is told it on a retry. */
-function complaints(f: GateFaults): string[] {
+export function complaints(f: GateFaults): string[] {
   return [
     ...f.claims.map((c) => {
       if (c.tagged)
@@ -276,8 +326,15 @@ function complaints(f: GateFaults): string[] {
   ];
 }
 
-/** The persona as instructions. */
-function personaInstructions(p: Persona): string {
+/**
+ * The persona as instructions. `bestLine` gives the sentence on opening with
+ * the best line, from what the shape line covers (`each blurb`) and its unit
+ * (`sentence` or `bullet`), since a first draft and a revision word it apart.
+ */
+export function personaInstructions(
+  p: Persona,
+  bestLine: (what: string, unit: string) => string,
+): string {
   const swearing = {
     off: "No swearing at all.",
     mild: "Mild swearing is fine.",
@@ -302,8 +359,6 @@ function personaInstructions(p: Persona): string {
     p.shape === "prose"
       ? [`Write ${what} as prose, ${count} sentences.`, "sentence"]
       : [`Write ${what} as ${count} bullets, each starting "- ".`, "bullet"];
-  // The style pages quote only the first sentence or bullet (#145).
-  const bestLine = `Open ${what} with its best line, since the shared graphics show only the first ${unit}. The best line is often a stat or a result, not a lore line.`;
   const intro = p.intro
     ? ""
     : "Write no week intro: leave out the {intro} section.";
@@ -314,7 +369,7 @@ function personaInstructions(p: Persona): string {
     teasing,
     formality,
     shape,
-    bestLine,
+    bestLine(what, unit),
     intro,
   ]
     .filter(Boolean)

@@ -48,6 +48,7 @@ import {
   familyLeagueDefault,
   familyLeagueLowers,
   findWorkspace,
+  GATE_RETRIES,
   HANDLES_SKIPPED,
   type HandEdit,
   handleProblem,
@@ -85,6 +86,8 @@ import {
   publish,
   punditNameProblem,
   type RerunStep,
+  type RevisionChange,
+  RevisionRefusal,
   refresh,
   refuseLeagueSetUp,
   refuseUneditableWorkspace,
@@ -94,6 +97,7 @@ import {
   rerunPreselections,
   rerunStep,
   rerunStop,
+  revise,
   SetupRefusal,
   STAKES_QUESTION,
   STATS_TABLE_SORTS,
@@ -272,6 +276,72 @@ program
       );
     }
     report(result.problems);
+  });
+
+/** A revision's change: the blurb's lines as they stand, then as revised. */
+function printChange(change: RevisionChange): void {
+  console.log(`${change.name}'s blurb:`);
+  for (const line of change.before ? change.before.split("\n") : []) {
+    console.log(styleText("red", `- ${line}`));
+  }
+  for (const line of change.after.split("\n")) {
+    console.log(styleText("green", `+ ${line}`));
+  }
+}
+
+program
+  .command("revise")
+  .description(
+    "Have the LLM revise one team's blurb in the latest draft, following your instruction, through the same checks as a draft. Shows the change, and writes it only when you accept.",
+  )
+  .argument("<team>", "the team's name, a nickname, or its place in the draft")
+  .argument("<instruction>", 'what to change, such as "make it meaner"')
+  .option("-y, --yes", "write a revision that passes the checks without asking")
+  .action(async (target, instruction, opts) => {
+    const deps = systemDeps();
+    const tty = process.stdin.isTTY && process.stdout.isTTY;
+    const result = await revise(await workspace(deps), deps, {
+      target,
+      instruction,
+      yes: opts.yes ?? false,
+      onWarnings: printWarnings,
+      ...(tty && {
+        confirm: (change) => {
+          printChange(change);
+          return ask("Write this revision? [y/N] ", /^y(es)?$/i);
+        },
+      }),
+    });
+    if (result.outcome === "accepted") {
+      if (opts.yes) printChange(result);
+      console.log(`Revised ${result.name}'s blurb in ${shown(result.path)}.`);
+      report(result.problems);
+      return;
+    }
+    process.exitCode = 1;
+    if (result.outcome === "rejected") {
+      if (tty) {
+        console.log("Not revised; nothing was written.");
+      } else {
+        printChange(result);
+        console.log(
+          "Not revised: with no terminal to ask in, nothing was written. Add --yes to write it.",
+        );
+      }
+      return;
+    }
+    if (result.outcome === "declined") {
+      console.log(`The LLM declined: ${result.reason}`);
+      console.log("Nothing was written.");
+      return;
+    }
+    // The stop's message can end in its own fix, so it stands alone.
+    console.log(
+      result.outcome === "discarded"
+        ? `The revision still failed the check after ${GATE_RETRIES} retries, so it was discarded and the draft is unchanged:`
+        : `${result.message}.\nThe revision stopped, so the draft is unchanged.`,
+    );
+    for (const c of result.complaints) console.log(`  - ${c}`);
   });
 
 program
@@ -1189,6 +1259,7 @@ try {
     err instanceof ConfigFileError ||
     err instanceof DraftExistsError ||
     err instanceof DraftRefusal ||
+    err instanceof RevisionRefusal ||
     err instanceof FetchError ||
     err instanceof PublishWriteError ||
     err instanceof SetupRefusal ||

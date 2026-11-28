@@ -318,7 +318,7 @@ The award for the week's winner that had the worse all-play record going into th
 The award for the team that lost with the most points scored that week.
 
 **Revision**:
-An LLM rewrite of one team's blurb that follows the pundit's instruction. It is held to the same checks as an LLM draft, stays within the persona's tone controls whatever the instruction asks, and replaces the blurb only when the pundit accepts it. An edit the pundit makes with some other LLM isn't a revision; it counts as the pundit's own edit.
+An LLM rewrite of one team's blurb that follows the pundit's instruction. It is held to the same checks as an LLM draft, stays within the persona's tone controls whatever the instruction asks, and replaces the blurb only when the pundit accepts it. The LLM declines one that asks for a stat the evidence pack doesn't hold, saying why, and nothing changes. An edit the pundit makes with some other LLM isn't a revision; it counts as the pundit's own edit.
 _Avoid_: Rewrite, regenerate
 
 **Draft context**:

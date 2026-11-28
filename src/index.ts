@@ -138,6 +138,7 @@ export type {
 } from "./league.ts";
 export { BENCH, isStarter } from "./league.ts";
 export { bestLineupPoints } from "./lineup.ts";
+export { GATE_RETRIES } from "./llm-gate.ts";
 export type { LeagueType } from "./lore.ts";
 export {
   type Persona,
@@ -199,6 +200,13 @@ export {
   rerunStop,
   type StepRerun,
 } from "./rerun.ts";
+export {
+  type ReviseOptions,
+  type RevisionChange,
+  RevisionRefusal,
+  type RevisionResult,
+  revise,
+} from "./revise.ts";
 export {
   type FetchSleeperOptions,
   fetchSleeperSnapshot,

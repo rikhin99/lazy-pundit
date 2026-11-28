@@ -50,10 +50,13 @@ export interface LastBlurbs {
   blurbs: Partial<Record<TeamId, string>>;
 }
 
-/** The draft context for a new draft of the ranking week in `data`. */
+/**
+ * The draft context for the ranking week in `data`: a new draft's, or the
+ * one a draft was written from, for a revision.
+ */
 export function draftContext(
   league: League,
-  data: DraftData,
+  data: Pick<DraftData, "week" | "inProgressWeek" | "evidence">,
   persona: Persona,
   lore: SentLore,
   stakes: SentStakes,

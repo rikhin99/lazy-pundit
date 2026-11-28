@@ -1,7 +1,7 @@
 import type { DraftContext } from "./draft-context.ts";
 import type { TeamId } from "./league.ts";
 import { LlmStopped } from "./llm-call.ts";
-import type { ValidatorNames } from "./lore.ts";
+import type { SentLore, ValidatorNames } from "./lore.ts";
 import {
   FIRST_DRAFT_SYSTEM,
   firstDraftPrompt,
@@ -9,10 +9,12 @@ import {
   rewritePrompt,
   type WrittenProse,
 } from "./prompt.ts";
+import { type SentStakes, stakesSectionNames } from "./stakes.ts";
 import {
   type CheckedClaim,
   gateLlm,
   isHard,
+  type OrderEvidence,
   type Swear,
   validate,
 } from "./validator.ts";
@@ -45,6 +47,26 @@ export interface GatedProse {
   failed: FailedSection[];
   /** Why a retry was stopped, and how many replies came before it. */
   stopped?: { reason: LlmStopped; replies: number };
+}
+
+/**
+ * The names the gate checks LLM prose with: the validator's, with only the
+ * lore sections and Log weeks the LLM was sent, since it may cite only what
+ * it was sent while a pundit may cite any section.
+ */
+export function gateNames(
+  names: ValidatorNames,
+  lore: SentLore,
+  stakes: SentStakes,
+): ValidatorNames {
+  return {
+    ...names,
+    sections: {
+      ...names.sections,
+      lore: lore.sections.map((s) => s.name),
+      log: stakesSectionNames(stakes).log,
+    },
+  };
 }
 
 /**
@@ -107,20 +129,24 @@ export async function gatedProse(
   return { written, failed, ...(stopped && { stopped }) };
 }
 
-/** A section's faults, or undefined when it passes the gate. */
-function gate(
+/**
+ * A section's faults, or undefined when it passes the gate. `order` is the
+ * order evidence it may cite: none for a first draft, whose order the pundit
+ * hasn't set.
+ */
+export function gate(
   ctx: DraftContext,
   names: ValidatorNames,
   key: SectionKey,
   text: string,
+  order: Record<TeamId, OrderEvidence> = {},
 ): FailedSection | undefined {
   const result = gateLlm(
     validate({
       text,
       team: key === "intro" ? null : key,
       evidence: ctx.evidence,
-      // A first draft has no order to cite.
-      order: {},
+      order,
       ...names,
       swearing: ctx.persona.swearing,
     }),
