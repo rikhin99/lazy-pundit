@@ -125,6 +125,14 @@ ${body}`,
   );
 }
 
+/**
+ * Writes the workspace's `lore.md`: the front matter every lore file needs,
+ * then `body`, which starts at the file's line 4.
+ */
+export async function writeLore(dir: string, body: string): Promise<void> {
+  await writeFile(join(dir, "lore.md"), `---\nlore: 1\n---\n${body}`);
+}
+
 /** Writes the Fear The Turtle pundit's `persona.md`. */
 export async function writePersona(dir: string, text: string): Promise<void> {
   await mkdir(join(dir, "pundits", "rikhin"), { recursive: true });

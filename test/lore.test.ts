@@ -28,13 +28,10 @@ import {
   patchingTransport,
   statCorrection,
   withoutReminder,
+  writeLore,
 } from "./support/workspace.ts";
 
 const LEAGUE = `${SLEEPER_API}/league/${FEAR_THE_TURTLE_ID}`;
-
-async function writeLore(dir: string, body: string): Promise<void> {
-  await writeFile(join(dir, "lore.md"), `---\nlore: 1\n---\n${body}`);
-}
 
 /** The prompt of a week 8 LLM draft with this lore, and the draft's result. */
 async function draftedByLlm(

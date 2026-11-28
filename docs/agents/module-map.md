@@ -121,6 +121,7 @@ The seams, and the helpers each one uses:
   - `withoutPublishRecord(text)` drops a frozen copy's publish-record lines.
   - `writeSettings(dir, lines)` writes the pundit settings' front matter.
   - `writeLeagueFile(dir, fields, body?)` writes the 2025 season's `league.md` with `fields` of front matter (stakes, house rules, rivalry weeks, `family-league: on`; the family league is off otherwise) and `body` (a comment by default) below.
+  - `writeLore(dir, body)` writes the workspace's `lore.md` with its front matter, `body` starting at line 4; a `lore.md` written without front matter fails as "lore.md has no front matter".
   - `writePersona(dir, text)` writes the pundit's `persona.md`, and `RELAXED_ROAST` is a Roast one that relaxes the family league.
   - `highScore(outcome?, extra?)` gives a weekly high-score house rule as one `house-rules:` item, with `extra` lines such as `from:` added.
   - `linkHandles(dir, handles)` links `gus`, `wendy`, `frank` and `pete` to their Sleeper accounts in `workspace.md`; any other handle links to no team.

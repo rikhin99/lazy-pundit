@@ -15,6 +15,7 @@ import {
   onStandings,
   preseason,
   writeLeagueFile,
+  writeLore,
   writePersona,
 } from "./support/workspace.ts";
 
@@ -482,10 +483,7 @@ describe("revise refuses before any call", () => {
 
   test("with a {local} lore entry", async () => {
     const ws = await drafted("## {declined}\nNo.");
-    await writeFile(
-      join(ws.dir, "lore.md"),
-      "---\nlore: 1\n---\n## League\n- A secret {local}\n",
-    );
+    await writeLore(ws.dir, "## League\n- A secret {local}\n");
     const before = await files(ws.path);
 
     await expect(
@@ -535,10 +533,7 @@ describe("revise refuses before any call", () => {
         '\nhandles:\n  duo: ["sleeper:800000000000000001", "sleeper:800000000000000002"]\n---\n',
       ),
     );
-    await writeFile(
-      join(ws.dir, "lore.md"),
-      "---\nlore: 1\n---\n## {manager=duo}\nnicknames: The Duo\n",
-    );
+    await writeLore(ws.dir, "## {manager=duo}\nnicknames: The Duo\n");
 
     await refused(
       ws,
