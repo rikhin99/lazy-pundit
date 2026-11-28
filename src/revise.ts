@@ -8,6 +8,7 @@ import {
   loadCredentials,
   readConfig,
 } from "./config.ts";
+import { splitCorrectionLines } from "./corrections.ts";
 import type { Deps } from "./deps.ts";
 import { lastBlurbs } from "./draft.ts";
 import { type DraftContext, draftContext } from "./draft-context.ts";
@@ -19,6 +20,7 @@ import {
   GATE_RETRIES,
   gate,
   gateNames,
+  type SectionKey,
 } from "./llm-gate.ts";
 import { parseLlmProseFile, renderLlmProseFile } from "./llm-prose-file.ts";
 import {
@@ -27,7 +29,7 @@ import {
   type ValidatorNames,
   validatorNames,
 } from "./lore.ts";
-import { personaFromRecord } from "./persona.ts";
+import { type Persona, personaFromRecord } from "./persona.ts";
 import type { DraftProse, TeamEntry } from "./ranking-file.ts";
 import {
   REVISION_SYSTEM,
@@ -48,16 +50,19 @@ export class RevisionRefusal extends Error {
 
 /** The section a revision is of, as it stands and as the LLM revised it. */
 export interface RevisionChange {
-  team: TeamId;
-  /** The team's current name. */
-  name: string;
-  /** The blurb as the draft has it, tags included. */
+  section: SectionKey;
+  /** The section for the pundit: "Bench Mob's blurb", with the team's current name, or "the week intro". */
+  what: string;
+  /**
+   * The section as the draft has it, tags included: for the intro, without
+   * the correction lines it opens with, which the LLM never sees.
+   */
   before: string;
   after: string;
 }
 
 export interface ReviseOptions {
-  /** A team's current name, a nickname, or a place number in the draft's order. */
+  /** A team's current name, a nickname, a place number in the draft's order, or `intro`. */
   target: string;
   /** What the pundit wants changed, sent to the LLM as written. */
   instruction: string;
@@ -86,25 +91,28 @@ export type RevisionResult =
   | (RevisionChange & { outcome: "rejected" })
   | {
       outcome: "discarded";
-      team: TeamId;
+      section: SectionKey;
       /** The last attempt's faults, as the LLM was told them on a retry. */
       complaints: string[];
     }
-  | { outcome: "declined"; team: TeamId; reason: string }
+  | { outcome: "declined"; section: SectionKey; reason: string }
   | {
       outcome: "stopped";
-      team: TeamId;
+      section: SectionKey;
       /** Why the LLM stopped, or never ran. */
       message: string;
       /** The faults of the attempt before the stop, if any. */
       complaints: string[];
     };
 
+/** Room for one section's reply, with the model's thinking. */
+const REVISION_MAX_TOKENS = 4000;
+
 /**
- * Has the LLM revise one team's blurb in the latest draft, following the
- * pundit's instruction, from the draft's own context and recorded persona
- * and through the LLM gate, with the draft's order as evidence. The draft
- * changes only when the pundit accepts.
+ * Has the LLM revise one team's blurb, or the week intro, in the latest
+ * draft, following the pundit's instruction, from the draft's own context
+ * and recorded persona and through the LLM gate, with the draft's order as
+ * evidence. The draft changes only when the pundit accepts.
  */
 export async function revise(
   workspaceDir: string,
@@ -130,14 +138,16 @@ export async function revise(
     checked.stakes,
     () => {},
   );
-  const entry = targetEntry(checked, names, opts.target);
-  const team = entry.team as TeamId;
+  // The draft's own persona, so its family-league cap and intro setting hold.
+  const persona = personaFromRecord(checked.ranking.meta.persona);
+  const target = targetOf(checked, names, persona, opts.target);
+  const { section } = target;
   const credentials = await loadCredentials(deps);
   warn(credentials.warnings);
   const key = credentials.anthropicApiKey?.value;
   if (!key) {
     throw new RevisionRefusal(
-      `No Anthropic key, so revise can't run: set ANTHROPIC_API_KEY, or add anthropic_api_key to ${credentialsPath(deps)}. Or revise the blurb with an outside LLM, then run lazy-pundit check.`,
+      `No Anthropic key, so revise can't run: set ANTHROPIC_API_KEY, or add anthropic_api_key to ${credentialsPath(deps)}. Or revise the ${section === "intro" ? "intro" : "blurb"} with an outside LLM, then run lazy-pundit check.`,
     );
   }
 
@@ -154,8 +164,7 @@ export async function revise(
       }),
       evidence: checked.evidence,
     },
-    // The draft's own persona, so its family-league cap holds.
-    personaFromRecord(checked.ranking.meta.persona),
+    persona,
     sent.lore,
     stakes,
     await lastBlurbs(checked.dir, week),
@@ -171,11 +180,13 @@ export async function revise(
       ws: await readWorkspace(workspaceDir),
       week,
       at: deps.clock.now(),
+      revision: section,
     },
+    maxTokens: REVISION_MAX_TOKENS,
   });
   const req: RevisionRequest = {
-    team,
-    text: entry.blurb,
+    section,
+    text: target.text,
     instruction: opts.instruction,
     order: checked.order,
     baseline: checked.baseline !== undefined,
@@ -187,12 +198,12 @@ export async function revise(
     ask,
   );
   if ("declined" in gated) {
-    return { outcome: "declined", team, reason: gated.declined };
+    return { outcome: "declined", section, reason: gated.declined };
   }
   if ("stopped" in gated) {
     return {
       outcome: "stopped",
-      team,
+      section,
       message: gated.stopped,
       complaints: gated.failed ? revisionComplaints(gated.failed) : [],
     };
@@ -200,16 +211,15 @@ export async function revise(
   if ("failed" in gated) {
     return {
       outcome: "discarded",
-      team,
+      section,
       complaints: revisionComplaints(gated.failed),
     };
   }
 
-  const name = league.teams.find((t) => t.id === team)?.name ?? team;
   const change: RevisionChange = {
-    team,
-    name,
-    before: entry.blurb,
+    section,
+    what: target.what,
+    before: target.text,
     after: gated.text,
   };
   const accepted =
@@ -223,10 +233,70 @@ export async function revise(
       `${checked.stem}.md changed while the revision waited, so it was left as it is. Run revise again to revise the draft as it is now.`,
     );
   }
-  await writeWorkspaceFile(checked.path, withBlurb(now, entry, gated.text));
-  await llmProse.write(team, gated.text);
+  await writeWorkspaceFile(checked.path, withSection(now, target, gated.text));
+  await llmProse.write(section, gated.text);
   const { problems } = await checkDraft(workspaceDir);
   return { outcome: "accepted", ...change, path: checked.path, problems };
+}
+
+/** The section a revision is of, where the draft has it. */
+interface Target {
+  section: SectionKey;
+  what: string;
+  /** Where the section's text starts in the file, and its length there. */
+  start: number;
+  length: number;
+  /** Lines held out of the LLM and put back first: the intro's correction lines. */
+  held: string[];
+  /** The text the LLM revises. */
+  text: string;
+}
+
+/**
+ * The section the target names: `intro` in any case, or a team's (see
+ * `targetEntry`). The intro is refused when the draft's persona turns it
+ * off, or the draft has no intro section.
+ */
+function targetOf(
+  checked: CheckedDraft,
+  names: ValidatorNames,
+  persona: Persona,
+  target: string,
+): Target {
+  const file = `${checked.stem}.md`;
+  if (target.trim().toLowerCase() !== "intro") {
+    const entry = targetEntry(checked, names, target);
+    const team = entry.team as TeamId;
+    const name = checked.league.teams.find((t) => t.id === team)?.name ?? team;
+    return {
+      section: team,
+      what: `${name}'s blurb`,
+      start: entry.blurbStart,
+      length: entry.blurb.length,
+      held: [],
+      text: entry.blurb,
+    };
+  }
+  if (!persona.intro) {
+    throw new RevisionRefusal(
+      `${file} was drafted with a persona that turns the week intro off, so it has no intro to revise.`,
+    );
+  }
+  const { intro, introStart } = checked.ranking;
+  if (intro === undefined || introStart === undefined) {
+    throw new RevisionRefusal(
+      `${file} has no intro section, so there's nothing to revise: add a "## Intro {intro}" heading with a line under it, above the first team or group, then run revise intro again.`,
+    );
+  }
+  const { lines, rest } = splitCorrectionLines(intro);
+  return {
+    section: "intro",
+    what: "the week intro",
+    start: introStart,
+    length: intro.length,
+    held: lines,
+    text: rest,
+  };
 }
 
 /**
@@ -302,30 +372,43 @@ async function gatedRevision(
       if (!(err instanceof LlmStopped)) throw err;
       return { stopped: err.message, ...(failed && { failed }) };
     }
-    const read = readRevision(reply, req.team);
+    const read = readRevision(reply, req.section);
     if ("declined" in read) return { declined: read.declined };
     failed = read.text
-      ? gate(ctx, names, req.team, read.text, req.order)
-      : { key: req.team, text: "", claims: [], swears: [], stakesMentions: [] };
+      ? gate(ctx, names, req.section, read.text, req.order)
+      : {
+          key: req.section,
+          text: "",
+          claims: [],
+          swears: [],
+          stakesMentions: [],
+        };
     if (!failed) return { text: read.text };
   }
   return { failed: failed as FailedSection };
 }
 
-/** The draft's text with one team's blurb replaced, nothing else changed. */
-function withBlurb(text: string, entry: TeamEntry, blurb: string): string {
-  const end = entry.blurbStart + entry.blurb.length;
+/**
+ * The draft's text with one section replaced by its held lines, then the
+ * revision, nothing else changed.
+ */
+function withSection(text: string, target: Target, revised: string): string {
+  const body = [...target.held, revised].join("\n");
   // An empty section's heading is followed straight by the next section.
-  const written = entry.blurb ? blurb : `${blurb}\n`;
-  return text.slice(0, entry.blurbStart) + written + text.slice(end);
+  const written = target.length > 0 ? body : `${body}\n`;
+  return (
+    text.slice(0, target.start) +
+    written +
+    text.slice(target.start + target.length)
+  );
 }
 
 /**
  * The draft's LLM prose file, read before any LLM call so a damaged one
  * stops the revision before anything is written, and how to write it with a
- * revised blurb: under the draft's `created_at`, replacing that team's
+ * revised section: under the draft's `created_at`, replacing that section's
  * earlier LLM text. A file of another draft, or none, is replaced by one
- * holding the revised blurb alone.
+ * holding the revised section alone.
  */
 async function llmProseFile(checked: CheckedDraft) {
   const file = `${checked.stem}.llm.md`;
@@ -342,7 +425,7 @@ async function llmProseFile(checked: CheckedDraft) {
       ? earlier.prose
       : { intro: "", blurbs: {} };
   return {
-    write: (team: TeamId, blurb: string) =>
+    write: (section: SectionKey, text: string) =>
       writeWorkspaceFile(
         path,
         renderLlmProseFile(
@@ -352,7 +435,9 @@ async function llmProseFile(checked: CheckedDraft) {
             created_at: createdAt,
           },
           checked.league,
-          { ...prose, blurbs: { ...prose.blurbs, [team]: blurb } },
+          section === "intro"
+            ? { ...prose, intro: text }
+            : { ...prose, blurbs: { ...prose.blurbs, [section]: text } },
         ),
       ),
   };

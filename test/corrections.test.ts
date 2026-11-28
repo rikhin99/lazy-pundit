@@ -1,52 +1,23 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { check, type Deps, draft, refresh } from "../src/index.ts";
-import { SLEEPER_API } from "../src/sleeper/api.ts";
+import { check, draft, refresh } from "../src/index.ts";
 import { scriptedLlm } from "./support/llm.ts";
 import {
   atWeek,
-  FEAR_THE_TURTLE_ID,
   fearTheTurtle,
   fixedClock,
   frontMatter,
   highScore,
-  patchingTransport,
+  introOf,
   published,
   rankingsDir,
-  statCorrection,
+  WEEK_7_FLIPPED,
+  week7Corrected,
+  week7Published,
   withoutReminder,
   writeLeagueFile,
 } from "./support/workspace.ts";
-
-const LEAGUE = `${SLEEPER_API}/league/${FEAR_THE_TURTLE_ID}`;
-
-/** Week 7: Red Zone Rascals 111.58, Hail Mary Hustle 101.28. */
-const FLIPPED =
-  "[Correction from week 7: Hail Mary Hustle beat Red Zone Rascals 116.28–111.58, which Red Zone Rascals won 111.58–101.28]{ev=w7.correction}";
-
-/** Fresh data with a week-7 stat correction: `points` more for roster `rosterId`. */
-function week7Corrected(deps: Deps, rosterId = 9, points = 15): Deps {
-  return {
-    ...deps,
-    transport: patchingTransport(deps.transport, {
-      [`${LEAGUE}/matchups/7`]: statCorrection(rosterId, points),
-    }),
-  };
-}
-
-/** Fear The Turtle with week 7 drafted and published on the data as it was. */
-async function week7Published() {
-  const ws = await fearTheTurtle(7);
-  await draft(ws.dir, ws.deps);
-  await published(ws.dir, ws.deps);
-  return ws;
-}
-
-/** The intro section's text in a ranking file. */
-function introOf(text: string): string {
-  return /## Intro \{intro\}\n([\s\S]*?)\n+(?=## )/.exec(text)?.[1] ?? "";
-}
 
 describe("a drastic correction", () => {
   test("a week-7 result flipped after week 7 was published opens the week-8 intro, and checks", async () => {
@@ -56,7 +27,7 @@ describe("a drastic correction", () => {
 
     const text = await readFile(result.path, "utf8");
     const intro = introOf(text);
-    expect(intro.split("\n")[0]).toBe(FLIPPED);
+    expect(intro.split("\n")[0]).toBe(WEEK_7_FLIPPED);
     expect(intro).toContain("Week high:");
     expect(withoutReminder(result.problems)).toEqual([]);
     const checked = await check(ws.dir);
@@ -79,14 +50,17 @@ describe("a drastic correction", () => {
         line: null,
         text: "",
         kind: "correction-missing",
-        reason: `week 7 has a drastic correction the draft doesn't carry, so the league won't hear of it: put ${FLIPPED} at the top of the intro`,
+        reason: `week 7 has a drastic correction the draft doesn't carry, so the league won't hear of it: put ${WEEK_7_FLIPPED} at the top of the intro`,
       },
     ]);
     const path = join(rankingsDir(ws.dir), "week-08.md");
     const text = await readFile(path, "utf8");
     await writeFile(
       path,
-      text.replace("## Intro {intro}\n", `## Intro {intro}\n${FLIPPED}\n`),
+      text.replace(
+        "## Intro {intro}\n",
+        `## Intro {intro}\n${WEEK_7_FLIPPED}\n`,
+      ),
     );
     const checked = await check(ws.dir);
     expect(checked.problems.map((p) => p.kind)).not.toContain(
@@ -108,12 +82,12 @@ describe("a drastic correction", () => {
       [
         "hard",
         "wrong",
-        FLIPPED.replace(/^\[|\]\{ev=w7\.correction\}$/g, ""),
+        WEEK_7_FLIPPED.replace(/^\[|\]\{ev=w7\.correction\}$/g, ""),
         "no drastic correction to week 7 is found now, so this line is out of date: delete it",
       ],
     ]);
     const text = await readFile(result.path, "utf8");
-    await writeFile(result.path, text.replace(`${FLIPPED}\n`, ""));
+    await writeFile(result.path, text.replace(`${WEEK_7_FLIPPED}\n`, ""));
     const checked = await check(ws.dir);
     expect(checked.problems.filter((p) => p.section === "Intro")).toEqual([]);
   });
@@ -160,7 +134,7 @@ describe("a drastic correction", () => {
 
     const result = await draft(ws.dir, week7Corrected(atWeek(ws.deps, 8)));
 
-    expect(introOf(await readFile(result.path, "utf8"))).toBe(FLIPPED);
+    expect(introOf(await readFile(result.path, "utf8"))).toBe(WEEK_7_FLIPPED);
   });
 
   test("the LLM's intro follows the correction line, and the LLM is told not to repeat it", async () => {
@@ -172,7 +146,7 @@ describe("a drastic correction", () => {
     const result = await draft(ws.dir, deps);
 
     expect(introOf(await readFile(result.path, "utf8"))).toBe(
-      `${FLIPPED}\nWhat a week.`,
+      `${WEEK_7_FLIPPED}\nWhat a week.`,
     );
     const prompt = llm.requests[0]?.prompt ?? "";
     expect(prompt).toContain(

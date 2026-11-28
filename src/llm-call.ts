@@ -28,6 +28,8 @@ export interface CallSetup {
   config: Config;
   /** Where each call's LLM transcript goes. */
   transcript: TranscriptPlace;
+  /** The most each reply may spend on output, thinking included: `MAX_TOKENS` for a draft. */
+  maxTokens: number;
 }
 
 /**
@@ -42,6 +44,7 @@ export function llmAsk({
   key,
   config,
   transcript,
+  maxTokens,
 }: CallSetup): (system: string, prompt: string) => Promise<string> {
   let calls = 0;
   return async (system, prompt) => {
@@ -56,7 +59,7 @@ export function llmAsk({
       model: config.model,
       system,
       prompt,
-      maxTokens: MAX_TOKENS,
+      maxTokens,
     };
     const month = spendMonth(deps.clock.now());
     await checkCap(deps, config, month, ceilingCost(price, req));

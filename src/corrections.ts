@@ -86,6 +86,29 @@ export function correctionLines(items: Record<string, string>): string[] {
 }
 
 /**
+ * A week intro's leading correction lines, as the draft has them with any
+ * blank lines the pundit put after them, and the rest of it: what a
+ * revision of the intro holds out of the LLM.
+ */
+export function splitCorrectionLines(intro: string): {
+  lines: string[];
+  rest: string;
+} {
+  const all = intro.split("\n");
+  const first = all.findIndex((l) => !CORRECTION_LINE.test(l));
+  let count = first === -1 ? all.length : first;
+  if (count > 0) while (all[count]?.trim() === "") count++;
+  return {
+    lines: all.slice(0, count),
+    rest: all.slice(count).join("\n").trim(),
+  };
+}
+
+/** A line `lineFor` writes, with whatever the pundit has made of its text. */
+const CORRECTION_LINE =
+  /^\[Correction from week \d+: .*\]\{ev=w\d+\.correction\}$/;
+
+/**
  * The reason for each correction item a draft's `text` cites nowhere, such as
  * one a `refresh` found after the draft was written: the league won't hear of
  * it unless the pundit adds its line.

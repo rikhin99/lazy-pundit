@@ -278,9 +278,9 @@ program
     report(result.problems);
   });
 
-/** A revision's change: the blurb's lines as they stand, then as revised. */
+/** A revision's change: the section's lines as they stand, then as revised. */
 function printChange(change: RevisionChange): void {
-  console.log(`${change.name}'s blurb:`);
+  console.log(`${change.what.charAt(0).toUpperCase()}${change.what.slice(1)}:`);
   for (const line of change.before ? change.before.split("\n") : []) {
     console.log(styleText("red", `- ${line}`));
   }
@@ -292,9 +292,12 @@ function printChange(change: RevisionChange): void {
 program
   .command("revise")
   .description(
-    "Have the LLM revise one team's blurb in the latest draft, following your instruction, through the same checks as a draft. Shows the change, and writes it only when you accept.",
+    "Have the LLM revise one team's blurb, or the week intro, in the latest draft, following your instruction, through the same checks as a draft. Shows the change, and writes it only when you accept.",
   )
-  .argument("<team>", "the team's name, a nickname, or its place in the draft")
+  .argument(
+    "<team|intro>",
+    "the team's name, a nickname, or its place in the draft; or intro, for the week intro",
+  )
   .argument("<instruction>", 'what to change, such as "make it meaner"')
   .option("-y, --yes", "write a revision that passes the checks without asking")
   .action(async (target, instruction, opts) => {
@@ -314,7 +317,7 @@ program
     });
     if (result.outcome === "accepted") {
       if (opts.yes) printChange(result);
-      console.log(`Revised ${result.name}'s blurb in ${shown(result.path)}.`);
+      console.log(`Revised ${result.what} in ${shown(result.path)}.`);
       report(result.problems);
       return;
     }

@@ -318,7 +318,7 @@ The award for the week's winner that had the worse all-play record going into th
 The award for the team that lost with the most points scored that week.
 
 **Revision**:
-An LLM rewrite of one team's blurb that follows the pundit's instruction. It is held to the same checks as an LLM draft, stays within the persona's tone controls whatever the instruction asks, and replaces the blurb only when the pundit accepts it. The LLM declines one that asks for a stat the evidence pack doesn't hold, saying why, and nothing changes. An edit the pundit makes with some other LLM isn't a revision; it counts as the pundit's own edit.
+An LLM rewrite of one team's blurb, or the week intro, that follows the pundit's instruction. It is held to the same checks as an LLM draft, stays within the persona's tone controls whatever the instruction asks, and replaces the blurb or intro only when the pundit accepts it. The LLM declines one that asks for a stat the evidence pack doesn't hold, saying why, and nothing changes. An edit the pundit makes with some other LLM isn't a revision; it counts as the pundit's own edit.
 _Avoid_: Rewrite, regenerate
 
 **Draft context**:
@@ -326,7 +326,7 @@ Everything the LLM may be told about a league-week, gathered once when a draft b
 _Avoid_: Prompt data, LLM input
 
 **LLM transcript**:
-The record of one LLM call, kept as a file in the league workspace: the model, the token counts and cost, the system text, the prompt and the reply or the error, never the key. A draft writes one per call, and `transcripts delete` removes them all.
+The record of one LLM call, kept as a file in the league workspace: the model, the token counts and cost, the system text, the prompt and the reply or the error, never the key. A draft or a revision writes one per call, and `transcripts delete` removes them all.
 _Avoid_: LLM log, prompt log
 
 **LLM prose file**:

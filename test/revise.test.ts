@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
@@ -7,13 +7,20 @@ import {
   LlmError,
   RevisionRefusal,
   revise,
+  stats,
 } from "../src/index.ts";
 import { parseLlmProseFile } from "../src/llm-prose-file.ts";
 import { type Scripted, scriptedLlm } from "./support/llm.ts";
 import {
+  atWeek,
   fearTheTurtle,
+  introOf,
   onStandings,
   preseason,
+  published,
+  WEEK_7_FLIPPED,
+  week7Corrected,
+  week7Published,
   writeLeagueFile,
   writeLore,
   writePersona,
@@ -143,7 +150,7 @@ describe("revise <team>", () => {
     expect(llm.requests).toHaveLength(3);
     expect(result).toEqual({
       outcome: "discarded",
-      team: HUSTLE,
+      section: HUSTLE,
       complaints: ['"2-6" (cites record): wrong, record is 1-7'],
     });
     expect(await files(path)).toEqual(before);
@@ -187,7 +194,7 @@ describe("revise <team>", () => {
       ...yes,
     });
 
-    expect(result).toEqual({ outcome: "declined", team: HUSTLE, reason });
+    expect(result).toEqual({ outcome: "declined", section: HUSTLE, reason });
     expect(llm.requests).toHaveLength(1);
     expect(await files(path)).toEqual(before);
   });
@@ -207,7 +214,7 @@ describe("revise <team>", () => {
 
     expect(result).toEqual({
       outcome: "stopped",
-      team: HUSTLE,
+      section: HUSTLE,
       message: "Anthropic answered 529: Overloaded",
       complaints: ['"2-6" (cites record): wrong, record is 1-7'],
     });
@@ -287,7 +294,7 @@ describe("revise <team>", () => {
     });
     expect(result).toEqual({
       outcome: "discarded",
-      team: "sleeper:11",
+      section: "sleeper:11",
       complaints: ['"Takes over #1" (cites place): wrong, place is 2'],
     });
     expect(second.llm.requests).toHaveLength(3);
@@ -310,7 +317,10 @@ describe("revise <team>", () => {
       ...yes,
     });
 
-    expect(result).toMatchObject({ outcome: "accepted", team: "sleeper:11" });
+    expect(result).toMatchObject({
+      outcome: "accepted",
+      section: "sleeper:11",
+    });
     expect(section((await files(path)).draft, "sleeper:11")).toBe(
       "Bye Bye Bea sit at [6-2]{ev=record}.",
     );
@@ -351,7 +361,7 @@ describe("revise <team>", () => {
     expect(llm.requests).toHaveLength(3);
     expect(result).toEqual({
       outcome: "discarded",
-      team: BENCH_MOB,
+      section: BENCH_MOB,
       complaints: [
         "the reply held no {team=…} section and no {declined} section",
       ],
@@ -423,7 +433,7 @@ describe("revise <team>", () => {
       ...yes,
     });
 
-    expect(result).toMatchObject({ outcome: "accepted", team: BENCH_MOB });
+    expect(result).toMatchObject({ outcome: "accepted", section: BENCH_MOB });
   });
 });
 
@@ -540,5 +550,204 @@ describe("revise refuses before any call", () => {
       "the duo",
       '"the duo" matches 2 teams in week-08.md: Gus Bus and Wendy\'s Wire. Name one by its team name or place.',
     );
+  });
+
+  test("revise intro, when the draft's recorded persona turns the intro off, whatever persona.md says now", async () => {
+    const ws = await onStandings(8);
+    await writePersona(
+      ws.dir,
+      "---\nformat: 1\npreset: broadcast\nintro: off\n---\n",
+    );
+    const { path } = await draft(ws.dir, ws.deps);
+    await withKey(ws.deps);
+    await writePersona(
+      ws.dir,
+      "---\nformat: 1\npreset: broadcast\nintro: on\n---\n",
+    );
+
+    await refused(
+      { ...ws, path },
+      "Intro",
+      "week-08.md was drafted with a persona that turns the week intro off, so it has no intro to revise.",
+    );
+  });
+
+  test("revise intro, when the draft has no intro section", async () => {
+    const ws = await drafted();
+    const text = await readFile(ws.path, "utf8");
+    await writeFile(
+      ws.path,
+      text.replace(/## Intro \{intro\}\n[\s\S]*?(?=^#)/m, ""),
+    );
+
+    await refused(
+      ws,
+      "intro",
+      'week-08.md has no intro section, so there\'s nothing to revise: add a "## Intro {intro}" heading with a line under it, above the first team or group, then run revise intro again.',
+    );
+  });
+});
+
+describe("revise intro", () => {
+  /**
+   * Week 7 published, then a stat correction flipping its Rascals–Hustle
+   * result, so week 8's draft (no key) opens its intro with the correction
+   * line, then the league stat line.
+   */
+  async function correctedWeek8(...replies: Scripted[]) {
+    const ws = await week7Published();
+    const deps = week7Corrected(atWeek(ws.deps, 8));
+    const { path } = await draft(ws.dir, deps);
+    return { ...(await withKey(deps, ...replies)), dir: ws.dir, deps, path };
+  }
+
+  test("the correction line is held out of the LLM and put back first, and the LLM's intro goes in the LLM prose file", async () => {
+    const { dir, deps, path, llm } = await correctedWeek8(
+      "## {intro}\nWhat a week.",
+    );
+    const before = await files(path);
+    const [correction, ...rest] = introOf(before.draft).split("\n");
+    expect(correction).toBe(WEEK_7_FLIPPED);
+
+    const result = await revise(dir, deps, {
+      target: "intro",
+      instruction: "more drama",
+      ...yes,
+    });
+
+    expect(result).toMatchObject({ outcome: "accepted", section: "intro" });
+    const after = await files(path);
+    expect(after.draft).toBe(
+      before.draft.replace(
+        introOf(before.draft),
+        `${WEEK_7_FLIPPED}\nWhat a week.`,
+      ),
+    );
+    const prompt = llm.requests[0]?.prompt ?? "";
+    expect(prompt).not.toContain("[Correction from week");
+    expect(prompt).toContain(
+      `## Section to revise\n### Week intro, section {intro}\nIt reads:\n${rest.join("\n")}\n`,
+    );
+    expect(parseLlmProseFile("x", after.prose ?? "").prose).toEqual({
+      intro: "What a week.",
+      blurbs: {},
+    });
+    expect(await readdir(join(dir, "transcripts", "2025"))).toEqual([
+      "week-08-20251028T150000Z-revise-intro-1.md",
+    ]);
+  });
+
+  test("a blank line the pundit put after the correction line stays", async () => {
+    const { dir, deps, path } = await correctedWeek8(
+      "## {intro}\nWhat a week.",
+    );
+    const text = await readFile(path, "utf8");
+    await writeFile(
+      path,
+      text.replace(`${WEEK_7_FLIPPED}\n`, `${WEEK_7_FLIPPED}\n\n`),
+    );
+
+    await revise(dir, deps, { target: "intro", instruction: "x", ...yes });
+
+    expect(introOf(await readFile(path, "utf8"))).toBe(
+      `${WEEK_7_FLIPPED}\n\nWhat a week.`,
+    );
+  });
+
+  test("with no key, the refusal points to revising the intro with an outside LLM", async () => {
+    const { dir, deps, path, llm } = await correctedWeek8();
+    delete deps.env.anthropicApiKey;
+    const before = await files(path);
+
+    await expect(
+      revise(dir, deps, { target: "intro", instruction: "x", ...yes }),
+    ).rejects.toThrow(
+      "Or revise the intro with an outside LLM, then run lazy-pundit check.",
+    );
+    expect(llm.requests).toEqual([]);
+    expect(await files(path)).toEqual(before);
+  });
+
+  test("an intro failing the gate every time is discarded with its complaints", async () => {
+    const { dir, deps, path, llm } = await correctedWeek8(
+      `## {intro}\nBench Mob sit at [2-6]{ev=${BENCH_MOB}/record}.`,
+    );
+    const before = await files(path);
+
+    const result = await revise(dir, deps, {
+      target: "intro",
+      instruction: "x",
+      ...yes,
+    });
+
+    expect(llm.requests).toHaveLength(3);
+    expect(result).toMatchObject({ outcome: "discarded", section: "intro" });
+    expect(await files(path)).toEqual(before);
+  });
+
+  test("a reply with a team's section and no intro is retried with that complaint", async () => {
+    const { dir, deps, llm } = await correctedWeek8(
+      `## {team=${BENCH_MOB}}\nBench Mob keep rolling.`,
+    );
+
+    const result = await revise(dir, deps, {
+      target: "intro",
+      instruction: "x",
+      ...yes,
+    });
+
+    expect(result).toEqual({
+      outcome: "discarded",
+      section: "intro",
+      complaints: [
+        "the reply held no {intro} section and no {declined} section",
+      ],
+    });
+    expect(llm.requests[1]?.prompt).toContain(
+      "You wrote:\n(no {intro} section)\nThe check found:\n- the reply held no {intro} section and no {declined} section\n",
+    );
+  });
+});
+
+describe("a revision's LLM calls", () => {
+  const revised = `## {team=${BENCH_MOB}}\nBench Mob keep rolling at [7-1]{ev=record}.`;
+
+  test("are named for the revision in their LLM transcripts, and each asks for 4000 tokens", async () => {
+    const { dir, deps, llm } = await drafted(revised);
+
+    await revise(dir, deps, { target: "1", instruction: "x", ...yes });
+
+    expect(await readdir(join(dir, "transcripts", "2025"))).toEqual([
+      "week-08-20251028T150000Z-revise-sleeper-3-1.md",
+    ]);
+    expect(llm.requests.map((r) => r.maxTokens)).toEqual([4000]);
+  });
+
+  test("are checked against the cap at that limit: with $4.85 of $5.00 spent, where a draft's call stops, a revision's is made", async () => {
+    const { dir, deps, llm } = await drafted(revised);
+    await mkdir(deps.configDir, { recursive: true });
+    await writeFile(
+      join(deps.configDir, "spend.yaml"),
+      "format: 1\nmonths:\n  2025-10: 4.85\n",
+    );
+
+    const result = await revise(dir, deps, {
+      target: "Bench Mob",
+      instruction: "x",
+      ...yes,
+    });
+
+    expect(result.outcome).toBe("accepted");
+    expect(llm.requests).toHaveLength(1);
+  });
+
+  test("make stats report the LLM as used for a week it never drafted, its revised words kept", async () => {
+    const { dir, deps } = await drafted(revised);
+    await revise(dir, deps, { target: "Bench Mob", instruction: "x", ...yes });
+    await published(dir, deps);
+
+    expect((await stats(dir)).weeks).toEqual([
+      expect.objectContaining({ week: 8, llmUsed: true, llmTextKept: 1 }),
+    ]);
   });
 });

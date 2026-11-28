@@ -224,6 +224,7 @@ export async function draft(
       config,
       key: anthropicApiKey.value,
       transcript: { ws, week, at: began },
+      maxTokens: MAX_TOKENS,
     });
   } else {
     outcome = {

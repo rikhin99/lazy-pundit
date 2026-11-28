@@ -1,6 +1,6 @@
 import type { DraftContext } from "./draft-context.ts";
 import type { TeamId } from "./league.ts";
-import type { FailedSection } from "./llm-gate.ts";
+import type { FailedSection, SectionKey } from "./llm-gate.ts";
 import {
   claimRules,
   complaints,
@@ -15,9 +15,9 @@ import type { OrderEvidence } from "./validator/types.ts";
  * pundit's instruction, under the first draft's claim rules, with the order
  * citable and room to decline.
  */
-export const REVISION_SYSTEM = `You revise one team's blurb in a fantasy football league's weekly power ranking, following the instruction of the pundit who edits it and publishes it to the league's group chat.
+export const REVISION_SYSTEM = `You revise one section of a fantasy football league's weekly power ranking, a team's blurb or the week intro about the whole league, following the instruction of the pundit who edits it and publishes it to the league's group chat.
 
-${claimRules("place, move and group are the team's order evidence: its place in this power ranking as the pundit has it now, the places it moved since the last published ranking (new when there's no place to compare), and the tier heading it sits under. Cite them like any stat: [takes over #1]{ev=place}, [up 3 spots]{ev=move}.")}
+${claimRules("place, move and group are a team's order evidence: its place in this power ranking as the pundit has it now, the places it moved since the last published ranking (new when there's no place to compare), and the tier heading it sits under. Cite them like any stat: [takes over #1]{ev=place}, [up 3 spots]{ev=move}.")}
 
 The pundit's instruction
 - Follow it, within these rules and the persona: whatever it asks, keep to the persona's swearing, teasing and formality.
@@ -31,14 +31,19 @@ ${READING_THE_EVIDENCE}
 Reply format
 Reply with nothing but one of these, a heading line then its text:
 ## {team=<team id>}
-<the revised blurb>
+<the revised blurb, for a team's blurb>
+## {intro}
+<the revised week intro, for the intro>
 ## {declined}
 <one sentence for the pundit on why, naming what the evidence lacks>`;
 
-/** What a revision is of: the team, its blurb as the file has it, and the ask. */
+/** What a revision is of: the section, its text as the file has it, and the ask. */
 export interface RevisionRequest {
-  team: TeamId;
-  /** The blurb as it stands in the draft, tags included. */
+  section: SectionKey;
+  /**
+   * The section as it stands in the draft, tags included: for the intro,
+   * without its correction lines, which the LLM never sees.
+   */
   text: string;
   instruction: string;
   /** Each team's order evidence in the draft as it stands. */
@@ -52,7 +57,6 @@ export function revisionPrompt(
   ctx: DraftContext,
   req: RevisionRequest,
 ): string {
-  const name = ctx.teams.find((t) => t.id === req.team)?.name ?? req.team;
   return [
     ...promptHead(
       ctx,
@@ -68,13 +72,25 @@ export function revisionPrompt(
     teamBlocks(ctx, orderItems(req.order)),
     "",
     "## Section to revise",
-    `### ${name} (team id ${req.team}), section {team=${req.team}}`,
+    sectionHeading(ctx, req.section),
     "It reads:",
     req.text || "(nothing yet)",
     "",
     "## The pundit's instruction",
     req.instruction,
   ].join("\n");
+}
+
+/** The section's heading in a revision prompt, with the tag its reply goes under. */
+function sectionHeading(ctx: DraftContext, section: SectionKey): string {
+  if (section === "intro") return "### Week intro, section {intro}";
+  const name = ctx.teams.find((t) => t.id === section)?.name ?? section;
+  return `### ${name} (team id ${section}), section {team=${section}}`;
+}
+
+/** The tag a reply's section for `section` has, as a complaint names it. */
+function tagOf(section: SectionKey): string {
+  return section === "intro" ? "{intro}" : "{team=…}";
 }
 
 /**
@@ -91,7 +107,7 @@ export function revisionRetryPrompt(
     "",
     "## Your revision",
     "You wrote:",
-    failed.text || "(no {team=…} section)",
+    failed.text || `(no ${tagOf(req.section)} section)`,
     "The check found:",
     ...revisionComplaints(failed).map((c) => `- ${c}`),
     "Revise it again so every claim is cited and matches its evidence, keeping to the instruction and the persona, or decline.",
@@ -100,35 +116,36 @@ export function revisionRetryPrompt(
 
 /** A failed revision's complaints, as the LLM is told them on a retry. */
 export function revisionComplaints(failed: FailedSection): string[] {
-  return failed.text ? complaints(failed) : [NO_SECTION];
+  return failed.text
+    ? complaints(failed)
+    : [
+        `the reply held no ${tagOf(failed.key)} section and no {declined} section`,
+      ];
 }
 
-/** The complaint for a reply holding neither a revised blurb nor a decline. */
-const NO_SECTION =
-  "the reply held no {team=…} section and no {declined} section";
-
-/** A revision reply: the revised blurb (empty when none), or the decline's reason. */
+/** A revision reply: the revised section (empty when none), or the decline's reason. */
 export type RevisionReply = { text: string } | { declined: string };
 
-const HEADING = /^##\s*\{(declined|team=([^}\s]+))\}\s*$/;
+const HEADING = /^##\s*\{(declined|intro|team=([^}\s]+))\}\s*$/;
 
 /**
- * Reads a revision reply. The first `{declined}` or `{team=<the team>}`
- * section counts; a heading for another team ends the one before it and is
- * dropped.
+ * Reads a revision reply. The first `{declined}` section, or the first for
+ * the section revised, counts; a heading for another section ends the one
+ * before it and is dropped.
  */
-export function readRevision(text: string, team: TeamId): RevisionReply {
+export function readRevision(text: string, section: SectionKey): RevisionReply {
   const sections: { key: string; lines: string[] }[] = [];
   for (const line of text.split("\n")) {
     const heading = HEADING.exec(line.trim());
-    if (heading) sections.push({ key: heading[2] ?? "declined", lines: [] });
-    else sections.at(-1)?.lines.push(line);
+    if (heading) {
+      sections.push({ key: heading[2] ?? heading[1] ?? "", lines: [] });
+    } else sections.at(-1)?.lines.push(line);
   }
   for (const { key, lines } of sections) {
     const body = lines.join("\n").trim();
     if (!body) continue;
     if (key === "declined") return { declined: body };
-    if (key === team) return { text: body };
+    if (key === section) return { text: body };
   }
   return { text: "" };
 }

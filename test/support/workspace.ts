@@ -8,6 +8,7 @@ import {
   type Clock,
   checkLeague,
   type Deps,
+  draft,
   fetchSleeperSnapshot,
   fileTransport,
   type League,
@@ -405,6 +406,38 @@ export function patchingTransport(
       };
     },
   };
+}
+
+/**
+ * The week intro's correction line for week 7's Rascals–Hustle result
+ * (Red Zone Rascals 111.58, Hail Mary Hustle 101.28) flipped by
+ * `week7Corrected`'s default.
+ */
+export const WEEK_7_FLIPPED =
+  "[Correction from week 7: Hail Mary Hustle beat Red Zone Rascals 116.28–111.58, which Red Zone Rascals won 111.58–101.28]{ev=w7.correction}";
+
+/** Fresh data with a week-7 stat correction: `points` more for roster `rosterId`. */
+export function week7Corrected(deps: Deps, rosterId = 9, points = 15): Deps {
+  return {
+    ...deps,
+    transport: patchingTransport(deps.transport, {
+      [`${SLEEPER_API}/league/${FEAR_THE_TURTLE_ID}/matchups/7`]:
+        statCorrection(rosterId, points),
+    }),
+  };
+}
+
+/** Fear The Turtle with week 7 drafted and published on the data as it was. */
+export async function week7Published() {
+  const ws = await fearTheTurtle(7);
+  await draft(ws.dir, ws.deps);
+  await published(ws.dir, ws.deps);
+  return ws;
+}
+
+/** The intro section's text in a ranking file. */
+export function introOf(text: string): string {
+  return /## Intro \{intro\}\n([\s\S]*?)\n+(?=#)/.exec(text)?.[1] ?? "";
 }
 
 /** Changes to a preseason replay, made after `preseason`'s own. */
