@@ -12,7 +12,7 @@ if printf '%s' "$cmd" | grep -Eq '(grep|sed|cat|head|tail)\b[^;&|]*(module-map\.
   if printf '%s' "$cmd" | grep -Eq "grep +([^;&|]* )?-[A-Za-z]*o|grep +([^;&|]* )?['\"]?\^#|\| *cut "; then
     exit 0
   fi
-  echo "module-map.md and CHANGELOG.md hold one long line per row or bullet, so this prints them whole. Clip each matching line: \`grep -n -E '<term>' <file> | cut -c1-200\`, or list headings with \`grep -n '^#' <file>\`. For the words around a term in a long row: \`awk -v t='<term>' '{i=index(\$0,t); if(i) print NR\": \"substr(\$0,(i>150?i-150:1),300)}' <file>\`." >&2
+  echo "module-map.md and CHANGELOG.md hold one long line per row or bullet, so this prints them whole. Clip each matching line: \`grep -n -E '<term>' <file> | cut -c1-200\`, or list headings with \`grep -n '^#' <file>\`. For the words around a term in a long row: \`awk -v t='<term>' '{i=index(\$0,t); if(i) print NR\": \"substr(\$0,(i>150?i-150:1),300)}' <file>\`. To edit a row or bullet, read its whole line with the Read tool, \`offset\` at its line number and \`limit\` 1." >&2
   exit 2
 fi
 exit 0

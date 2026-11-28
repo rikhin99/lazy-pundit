@@ -243,6 +243,14 @@ describe("the repo's hooks", () => {
     expect(stderr).not.toContain("grep -o");
   });
 
+  // In #57(b)'s retro, editing a CHANGELOG bullet needed its whole line.
+  test("long-line-docs.sh says how to read one whole line to edit it", () => {
+    const { stderr } = runHook("long-line-docs.sh", "sed -n 9p CHANGELOG.md");
+    expect(stderr).toContain(
+      "To edit a row or bullet, read its whole line with the Read tool, `offset` at its line number and `limit` 1.",
+    );
+  });
+
   // In #100 and #102 the standards review's one hard finding was a validator
   // change with no plain-prose entries.
   test("plain-prose-reminder.sh speaks once a session, on a claim-shape file", () => {

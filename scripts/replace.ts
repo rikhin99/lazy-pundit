@@ -8,8 +8,10 @@
  *
  *   npm run -s replace -- 'check(dir, deps)' 'check(dir)' test/a.test.ts test/b.test.ts
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { replaceText } from "./replace-text.ts";
+
+const USAGE = "usage: npm run -s replace -- <old> <new> <file>...";
 
 const [oldText, newText, ...paths] = process.argv.slice(2);
 if (
@@ -18,7 +20,15 @@ if (
   newText === undefined ||
   paths.length === 0
 ) {
-  console.error("usage: npm run -s replace -- <old> <new> <file>...");
+  console.error(USAGE);
+  process.exit(2);
+}
+// The commonest slip is the file first, which leaves a file path unreadable.
+const missing = paths.find(
+  (p) => !statSync(p, { throwIfNoEntry: false })?.isFile(),
+);
+if (missing !== undefined) {
+  console.error(`${USAGE}\nno file ${missing}: the files go last`);
   process.exit(2);
 }
 

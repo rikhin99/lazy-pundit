@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, test } from "vitest";
 import { replaceText } from "../scripts/replace-text.ts";
 
@@ -43,5 +44,19 @@ describe("one exact change across files", () => {
     expect(
       replaceText([{ path: "a.ts", text: "x" }], "x", "$&y").files,
     ).toEqual([{ path: "a.ts", text: "$&y" }]);
+  });
+
+  // In #57(b)'s retro, the file given first gave six Node stack traces.
+  test("a path that isn't a file is a usage problem saying the files go last, with no stack trace", () => {
+    const run = spawnSync(
+      "node",
+      ["scripts/replace.ts", "test/replace-text.test.ts", "team: X", "y"],
+      { encoding: "utf8" },
+    );
+
+    expect(run.status).toBe(2);
+    expect(run.stderr).toBe(
+      "usage: npm run -s replace -- <old> <new> <file>...\nno file y: the files go last\n",
+    );
   });
 });
