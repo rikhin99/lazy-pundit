@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { checkAnthropicKey } from "../src/anthropic.ts";
-import { systemDeps } from "../src/index.ts";
+import { LlmError, systemDeps } from "../src/index.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
 import { HOT_TAKERY_LEAGUE_URL } from "./support/espn.ts";
 
@@ -8,6 +8,7 @@ const HOT_TAKERY = `${import.meta.dirname}/../fixtures/espn/hot-takery-2025`;
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 test("LAZY_PUNDIT_NOW stops the clock for a replayed run, and only for one", () => {
@@ -47,6 +48,43 @@ test("under LAZY_PUNDIT_REPLAY the key check sends nothing, and says so rather t
   expect(
     (await transport.request({ url: `${SLEEPER_API}/state/nfl` })).status,
   ).toBe(404);
+});
+
+const request = {
+  key: "sk-ant-k",
+  model: "claude-sonnet-5-5",
+  system: "s",
+  prompt: "p",
+  maxTokens: 10,
+};
+
+test("under LAZY_PUNDIT_REPLAY an LLM call sends nothing to Anthropic, and fails saying so", async () => {
+  vi.stubEnv("LAZY_PUNDIT_REPLAY", `${HOT_TAKERY}/20251028T120000Z-a095861f`);
+  const fetch = vi.fn(async () => new Response("{}", { status: 401 }));
+  vi.stubGlobal("fetch", fetch);
+  const error = await systemDeps()
+    .llm.write(request)
+    .catch((err: unknown) => err);
+  expect(error).toBeInstanceOf(LlmError);
+  expect(error).toMatchObject({
+    kind: "provider",
+    message:
+      "Couldn't reach Anthropic: LAZY_PUNDIT_REPLAY is set, so nothing went to Anthropic",
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("without LAZY_PUNDIT_REPLAY an LLM call goes to Anthropic", async () => {
+  vi.stubEnv("LAZY_PUNDIT_REPLAY", "");
+  const fetch = vi.fn(async () => new Response("{}", { status: 401 }));
+  vi.stubGlobal("fetch", fetch);
+  await systemDeps()
+    .llm.write(request)
+    .catch(() => undefined);
+  expect(fetch).toHaveBeenCalledWith(
+    "https://api.anthropic.com/v1/messages",
+    expect.anything(),
+  );
 });
 
 test("a LAZY_PUNDIT_NOW that isn't a time is refused by name", () => {

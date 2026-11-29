@@ -109,8 +109,9 @@ function withoutAnthropic(replay: Transport): Transport {
  *                          without one, so scripted runs don't overwrite it
  *   LAZY_PUNDIT_REPLAY     a snapshot's folder: every request replays it, not
  *                          the network, so scripted runs stay offline; one it
- *                          didn't record gets a 404, and the key check fails
- *                          with a reason that says nothing went to Anthropic
+ *                          didn't record gets a 404, and the key check and
+ *                          every LLM call fail with a reason that says
+ *                          nothing went to Anthropic
  *   LAZY_PUNDIT_NOW        with LAZY_PUNDIT_REPLAY, an ISO time the clock
  *                          reads instead of the system's, so a scripted run
  *                          asks for the replay's season
@@ -121,20 +122,20 @@ function withoutAnthropic(replay: Transport): Transport {
 export function systemDeps(): Deps {
   const env = process.env;
   const home = homedir();
-  const http = httpTransport();
-  return {
-    transport: env.LAZY_PUNDIT_REPLAY
-      ? withoutAnthropic(
-          privateTo(
-            env.LAZY_PUNDIT_REPLAY_COOKIE,
-            fileTransport(
-              dirname(env.LAZY_PUNDIT_REPLAY),
-              basename(env.LAZY_PUNDIT_REPLAY),
-            ),
+  const transport = env.LAZY_PUNDIT_REPLAY
+    ? withoutAnthropic(
+        privateTo(
+          env.LAZY_PUNDIT_REPLAY_COOKIE,
+          fileTransport(
+            dirname(env.LAZY_PUNDIT_REPLAY),
+            basename(env.LAZY_PUNDIT_REPLAY),
           ),
-        )
-      : http,
-    llm: anthropicLlm(http),
+        ),
+      )
+    : httpTransport();
+  return {
+    transport,
+    llm: anthropicLlm(transport),
     clock:
       env.LAZY_PUNDIT_REPLAY && env.LAZY_PUNDIT_NOW
         ? fixedAt(env.LAZY_PUNDIT_NOW)
