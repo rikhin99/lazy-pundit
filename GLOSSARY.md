@@ -48,6 +48,10 @@ One fact or note in a league's lore, filed under a league, manager, team or othe
 **Lore section**:
 One headed part of a league's lore: the league, a manager, a team, relationships, running jokes or anything the pundit makes up. A sentence that uses a lore entry cites the section's name.
 
+**Recent lore**:
+The lore a league's last three published weeks of the season cited, each with its week, its section and the words that cited it. A draft is shown it so it doesn't repeat a joke, unless it calls back to one on purpose.
+_Avoid_: used lore, lore history
+
 **Personal-data warning**:
 A warning, with line numbers, that lore looks like it holds a phone number, an email, a street address, a long run of digits or a date of birth. It comes from a deterministic check each time lore is read, and before any draft sends lore. It warns and doesn't stop the draft.
 

@@ -55,6 +55,8 @@ const ENFORCED = [
   "template",
   "fallback snapshot",
   "usage summary",
+  "used lore",
+  "lore history",
 ];
 
 /**
