@@ -20,6 +20,7 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 - The full-screen Stats table puts your terminal back however it ends: closing the terminal's tab or a `kill` (SIGHUP or SIGTERM) now restores the screen, the cursor and typing, as `q`, Esc and Ctrl-C do (#140).
 - `setup lore` starts from what `lore.md` already says: each team's nicknames as you last wrote them, and the league type, so a re-run that accepts every answer changes nothing (#143).
 - The style pages' quotes and the Tabloid's headline no longer stop at an initial: a blurb starting "J.K. Dobbins went off for 30." is quoted whole, not as "J.K." (#145).
+- The preview page reloads once per save on a busy machine, not twice, and no longer flashes an empty draft when your editor empties the file a moment before writing it (#142).
 
 ## 0.1.2
 

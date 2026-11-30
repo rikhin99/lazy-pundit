@@ -1,10 +1,11 @@
-import { type FSWatcher, readdirSync, watch } from "node:fs";
+import { type FSWatcher, readdirSync, statSync, watch } from "node:fs";
 import {
   createServer,
   type IncomingMessage,
   type Server,
   type ServerResponse,
 } from "node:http";
+import { join } from "node:path";
 import { checkDraft } from "./check.ts";
 import type { Deps } from "./deps.ts";
 import { WorkspaceFileError } from "./front-matter.ts";
@@ -31,6 +32,13 @@ const DRAFT_NAME = /^week-(\d+)\.md$/;
 
 /** How long a save's burst of file events is gathered into one reload notice. */
 const SETTLE_MS = 50;
+
+/**
+ * How long an empty draft waits for its save's write before its reload notice
+ * goes anyway: a save that truncates first can leave the draft empty for longer
+ * than `SETTLE_MS` on a loaded machine (#142).
+ */
+const EMPTY_MS = 500;
 
 /** How often a rankings folder that isn't there yet is looked for again. */
 const RETRY_MS = 500;
@@ -151,6 +159,48 @@ function newestDraft(folder: string, name: string): boolean {
   return names.every((n) => (draftWeek(n) ?? 0) <= week);
 }
 
+/**
+ * A draft as it stands on disk: `key` changes with each save (its path, inode,
+ * size and modified time, or its absence), and `empty` is a draft there with
+ * nothing in it, as a save that truncates first leaves it.
+ */
+interface DraftStamp {
+  key: string;
+  empty: boolean;
+}
+
+function draftStamp(path: string): DraftStamp {
+  try {
+    const stat = statSync(path);
+    return {
+      key: `${path}|${stat.ino}|${stat.size}|${stat.mtimeMs}`,
+      empty: stat.size === 0,
+    };
+  } catch {
+    return { key: `${path}|missing`, empty: false };
+  }
+}
+
+/** The file name of the newest draft in `folder`, or undefined for none or no folder. */
+function newestDraftName(folder: string): string | undefined {
+  let names: string[];
+  try {
+    names = readdirSync(folder);
+  } catch {
+    return undefined;
+  }
+  let newest: string | undefined;
+  let newestWeek = -1;
+  for (const name of names) {
+    const week = draftWeek(name);
+    if (week !== undefined && week > newestWeek) {
+      newest = name;
+      newestWeek = week;
+    }
+  }
+  return newest;
+}
+
 /** The ranking week of a draft's file name, `week-NN.md`, or undefined for any other file. */
 function draftWeek(name: string): number | undefined {
   const found = DRAFT_NAME.exec(name);
@@ -159,7 +209,10 @@ function draftWeek(name: string): number | undefined {
 
 /**
  * Calls `saved` once for each save of the newest draft in `folder`, the burst of file
- * events a save makes gathered into one. A folder that isn't there (no draft
+ * events a save makes gathered into one. An event that leaves the draft as the
+ * last notice (or the start) found it sends none, since a save's events can
+ * arrive after its notice on a loaded machine (#142), and an emptied draft is
+ * given `EMPTY_MS` for the write that follows. A folder that isn't there (no draft
  * so far, or the folder deleted) is looked for again until it is, and its
  * appearing counts as a save, since a draft may have come with it.
  */
@@ -167,14 +220,35 @@ function watchDrafts(folder: string, saved: () => void): { close(): void } {
   let watcher: FSWatcher | undefined;
   let timer: NodeJS.Timeout | undefined;
   let closed = false;
+  let noticed: DraftStamp | undefined;
+  const stampNewest = (): DraftStamp | undefined => {
+    const newest = newestDraftName(folder);
+    return newest === undefined ? undefined : draftStamp(join(folder, newest));
+  };
+  /**
+   * Sends the notice for a settled burst of events on `name` (the newest draft
+   * when the platform gave no name), unless the draft is as last noticed, or
+   * is empty and still `waitingForWrite`.
+   */
+  const settled = (name: string | null, waitingForWrite: boolean) => {
+    const now = name === null ? stampNewest() : draftStamp(join(folder, name));
+    if (now !== undefined && now.key === noticed?.key) return;
+    if (now?.empty && waitingForWrite) {
+      timer = setTimeout(() => settled(name, false), EMPTY_MS);
+      return;
+    }
+    noticed = now;
+    saved();
+  };
   const start = (again: boolean) => {
     if (closed) return;
     try {
       watcher = watch(folder, (_event, name) => {
         if (name !== null && !newestDraft(folder, name)) return;
         clearTimeout(timer);
-        timer = setTimeout(saved, SETTLE_MS);
+        timer = setTimeout(() => settled(name, true), SETTLE_MS);
       });
+      noticed = stampNewest();
     } catch {
       timer = setTimeout(() => start(true), RETRY_MS);
       return;

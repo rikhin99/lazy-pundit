@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { join } from "node:path";
 import { describe, expect, onTestFinished, test } from "vitest";
@@ -399,6 +399,69 @@ test("saving the draft sends one reload notice, and nothing else in the workspac
   expect(plainText(await page(preview.url))).toContain(
     "beat Bye Bye Bea by 50",
   );
+});
+
+test("a save that empties the draft a moment before writing it sends one reload notice, after the write", async () => {
+  const { preview, draftPath } = await previewing();
+  const events = await reloads(preview.url);
+  const text = await readFile(draftPath, "utf8");
+
+  await writeFile(draftPath, "");
+  // Past the 50ms a save's events are gathered for, and well inside the 500ms
+  // an emptied draft waits for its write.
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(events.count()).toBe(0);
+  const notice = events.next();
+  await writeFile(
+    draftPath,
+    text.replace("by [23.9]{ev=w10.margin}", "by [50]{ev=w10.margin}"),
+  );
+  await notice;
+  await settle();
+
+  expect(events.count()).toBe(1);
+  expect(plainText(await page(preview.url))).toContain(
+    "beat Bye Bye Bea by 50",
+  );
+});
+
+test("saving the draft again with the same text still sends a reload notice", async () => {
+  const { preview, draftPath } = await previewing();
+  const events = await reloads(preview.url);
+  const text = await readFile(draftPath, "utf8");
+
+  const notice = events.next();
+  await writeFile(draftPath, text);
+  await notice;
+  await settle();
+
+  expect(events.count()).toBe(1);
+});
+
+// On Windows a mode change barely touches the file and may send no event.
+test.skipIf(process.platform === "win32")(
+  "a file event on the draft that saves nothing, as a change of its mode, sends no reload notice",
+  async () => {
+    const { preview, draftPath } = await previewing();
+    const events = await reloads(preview.url);
+
+    await chmod(draftPath, 0o600);
+    await settle();
+
+    expect(events.count()).toBe(0);
+  },
+);
+
+test("a draft emptied and left empty still sends a reload notice", async () => {
+  const { preview, draftPath } = await previewing();
+  const events = await reloads(preview.url);
+
+  const notice = events.next();
+  await writeFile(draftPath, "");
+  await notice;
+  await settle();
+
+  expect(events.count()).toBe(1);
 });
 
 test("serving the page never writes the draft, even with a claim auto-tags would tag", async () => {
