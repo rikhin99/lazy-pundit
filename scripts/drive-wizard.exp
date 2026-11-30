@@ -168,11 +168,22 @@ proc private_checks {home code} {
   return $code
 }
 
-proc finish {} {
+# Waits for the wizard to end, failing if `never` shows before it does: with
+# need_without, which checks only the text before its prompt, this covers the
+# rest of the run.
+proc finish {{never ""}} {
   global home
-  expect {
-    eof {}
-    timeout { puts "\nHUNG"; exec kill -9 [exp_pid]; exit 9 }
+  if {$never ne ""} {
+    expect {
+      -ex $never { puts "\nSAW \"$never\" before the end"; exit 7 }
+      eof {}
+      timeout { puts "\nHUNG"; exec kill -9 [exp_pid]; exit 9 }
+    }
+  } else {
+    expect {
+      eof {}
+      timeout { puts "\nHUNG"; exec kill -9 [exp_pid]; exit 9 }
+    }
   }
   lassign [wait] pid spawnid oserror code
   global scenario writes
@@ -187,13 +198,19 @@ proc finish {} {
   exit $code
 }
 
-proc need {prompt} {
-  # A pattern starting with the gutter crashed macOS's expect (exit 138, no
-  # EXIT line) in 6 of 10 runs in #114: match the text after "│  ".
-  if {[string match "│*" $prompt]} {
-    puts stderr "need: start the pattern after \"│  \"; one starting with │ crashes expect (exit 138)"
-    exit 2
+# A pattern starting with the gutter crashed macOS's expect (exit 138, no
+# EXIT line) in 6 of 10 runs in #114: match the text after "│  ".
+proc no_gutter {caller args} {
+  foreach pattern $args {
+    if {[string match "│*" $pattern]} {
+      puts stderr "$caller: start the pattern after \"│  \"; one starting with │ crashes expect (exit 138)"
+      exit 2
+    }
   }
+}
+
+proc need {prompt} {
+  no_gutter need $prompt
   expect {
     -ex $prompt { after 300 }
     timeout { puts "\nTIMEOUT waiting for \"$prompt\""; exec kill -9 [exp_pid]; exit 9 }
@@ -201,11 +218,23 @@ proc need {prompt} {
   }
 }
 
-# As need, but fails if `bad` shows first.
+# As need, but fails if `bad` shows first. Expect tries patterns in the order
+# listed, not by where they sit in the buffer, so with `bad` listed first a
+# chunk holding the prompt and then `bad` failed (CI on 9a7394a). The prompt
+# goes first, and `bad` fails only when it starts before the prompt's match,
+# even if it runs on into the prompt; the `bad` branch still fails at once on
+# a `bad` that arrives without the prompt. A `bad` after the prompt isn't
+# checked: for text that must never show, pass it to finish too.
 proc need_without {prompt bad} {
+  no_gutter need_without $prompt $bad
   expect {
+    -ex $prompt {
+      set at [expr {[string length $expect_out(buffer)] - [string length $expect_out(0,string)]}]
+      set seen [string first $bad $expect_out(buffer)]
+      if {$seen >= 0 && $seen < $at} { puts "\nSAW \"$bad\" before \"$prompt\""; exit 7 }
+      after 300
+    }
     -ex $bad { puts "\nSAW \"$bad\" before \"$prompt\""; exit 7 }
-    -ex $prompt { after 300 }
     timeout { puts "\nTIMEOUT waiting for \"$prompt\""; exec kill -9 [exp_pid]; exit 9 }
     eof { puts "\nEOF waiting for \"$prompt\""; exit 8 }
   }
@@ -316,7 +345,7 @@ if {$scenario eq "skip-rest"} {
   send $UP; after 200; send "\r"
   need_without "Set up another" $LORE_CLOSING
   send "\r"
-  finish
+  finish $LORE_CLOSING
 }
 if {$scenario eq "rename"} {
   send $DOWN; after 200; send "\r"
