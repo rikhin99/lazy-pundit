@@ -54,6 +54,9 @@ Each rule in `docs/agents/ticket-workflow.md` came from a ticket where its absen
 - In #152 a `mutate` hit the Bash call's default 120s timeout and went to the background, and a second one on the same file then saved the first's mutation as its original and put it back: a leftover mutation in `src/problems-list.ts` and a false "survived", caught only by a file-changed notice. `scripts/mutate.ts` now takes a lock per file.
 - In #152 a full-suite run after a `test/support/` change ran beside the spec review's scratch runs on a loaded machine: two full runs and two commit attempts failed on 30-second timeouts in untouched files, and the spec review took about 3 hours.
 - In #152 the spec review's `eval "$(npm run -s fixture:workspace -- 0)"` failed with nothing on stdout, so the empty `eval` passed `set -e` and the script ran on in the repo root, writing a stray `lore.md`. The script now prints a failing line on error.
+- In #142 (a reload-notice test that failed 1 run in 12 under parallel load) the first fix was built on a cause seen in another test's logs, since the instrumented runs of the test itself never failed. It passed its new test and then failed 10 runs in 12; a second cause (a save's events arriving after its notice) cost a red-green round of about 10k. The run-and-count loop was written by hand three times. `npm run flake` and `flake.md` followed.
+- In #142's retro, a `mutate` that removed `scripts/flake.ts`'s no-arguments guard turned that guard's spawn test into whole-suite runs, and stopping it skipped `mutate`'s restore (the file came back from its printed copy). The guard moved into `flakeArgs` in `scripts/flake-tally.ts`, tested as a function.
+
 ## Step 3: sweep
 
 - #118's e7e5d7f added a state and an option after the sweep, unreviewed.
