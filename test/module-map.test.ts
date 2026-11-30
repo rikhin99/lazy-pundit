@@ -52,6 +52,21 @@ test("the module map's Tests section names every helper test/support/ exports", 
   ).toEqual([]);
 });
 
+test("the module map's Tests section names every test file", async () => {
+  const text = await readFile(MAP, "utf8");
+  const tests = text.slice(text.indexOf("## Tests"));
+  const files = (await readdir(join(ROOT, "test")))
+    .filter((f) => f.endsWith(".test.ts") && !f.startsWith("scratch-"))
+    .map((f) => f.slice(0, -".test.ts".length));
+
+  // A new test file needs its name in backticks under "## Tests" in docs/agents/module-map.md, in its seam's list.
+  expect(
+    files.filter(
+      (f) => !tests.includes(`\`${f}\``) && !tests.includes(`\`${f}.test.ts\``),
+    ),
+  ).toEqual([]);
+});
+
 /** The names `src/index.ts` exports, values and types. */
 async function indexExports(): Promise<Set<string>> {
   const text = await readFile(join(ROOT, "src", "index.ts"), "utf8");
