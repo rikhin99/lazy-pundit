@@ -116,6 +116,58 @@ test("tests import from a src/ module only what index.ts doesn't export (Direct 
   expect(direct).toEqual([]);
 });
 
+/** The names a source file exports: declarations and `export { … }` lists, types included. */
+function exportedNames(src: string): Set<string> {
+  const names = new Set<string>();
+  for (const m of src.matchAll(
+    /^export (?:async )?(?:function|const|let|class|interface|type|enum) (\w+)/gm,
+  )) {
+    names.add(m[1] as string);
+  }
+  for (const m of src.matchAll(/^export (?:type )?\{([^}]*)\}/gm)) {
+    for (const item of (m[1] as string).split(",")) {
+      const name = item
+        .replace(/^\s*type /, "")
+        .split(" as ")
+        .pop()
+        ?.trim();
+      if (name) names.add(name);
+    }
+  }
+  return names;
+}
+
+test("each name in a module row's exports column is exported by that row's files", async () => {
+  const text = await readFile(MAP, "utf8");
+  const table = text.slice(
+    text.indexOf("## Modules"),
+    text.indexOf("## Tests"),
+  );
+  const stale: string[] = [];
+  for (const row of table.split("\n").filter((l) => l.startsWith("| `"))) {
+    const cells = row.split(" | ");
+    const files = [...(cells[0] as string).matchAll(/`([\w/-]+\.ts)`/g)].map(
+      (m) => m[1] as string,
+    );
+    const exported = new Set<string>();
+    for (const file of files) {
+      const src = await readFile(join(ROOT, "src", file), "utf8");
+      for (const name of exportedNames(src)) exported.add(name);
+    }
+    // Notes in parentheses, and a file named in passing, aren't exports.
+    let cell = cells.at(-1) as string;
+    while (/\([^()]*\)/.test(cell)) cell = cell.replace(/\([^()]*\)/g, "");
+    for (const [, name] of cell.matchAll(/`([^`]+)`/g)) {
+      if (!name?.endsWith(".ts") && !exported.has(name as string)) {
+        stale.push(`${files.join(", ")}: ${name}`);
+      }
+    }
+  }
+
+  // A name moved or removed in src/ needs its row in docs/agents/module-map.md changed too.
+  expect(stale).toEqual([]);
+});
+
 test("the module map names every source module, and only those", async () => {
   const [actual, named] = await Promise.all([modules(), mapped()]);
 

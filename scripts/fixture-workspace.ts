@@ -17,12 +17,23 @@ import { join } from "node:path";
 import { draft } from "../src/index.ts";
 import { FIXTURES, fearTheTurtle, WEEKS } from "../test/support/workspace.ts";
 
-const week = Number(process.argv[2] ?? 8);
-const snapshot = WEEKS[String(week)];
-if (!snapshot) throw new Error(`no committed snapshot for week ${week}`);
-const { dir, deps } = await fearTheTurtle(week);
-const { path } = await draft(dir, deps);
 const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+const week = Number(process.argv[2] ?? 8);
+let workspace: { dir: string; path: string; snapshot: string };
+try {
+  const snapshot = WEEKS[String(week)];
+  if (!snapshot) throw new Error(`no committed snapshot for week ${week}`);
+  const { dir, deps } = await fearTheTurtle(week);
+  const { path } = await draft(dir, deps);
+  workspace = { dir, path, snapshot };
+} catch (e) {
+  // The lines are eval'd, so a failure prints one that fails too: an empty
+  // eval succeeds, and a `set -e` script would run on in the repo.
+  const message = `fixture:workspace: ${e instanceof Error ? e.message : String(e)}`;
+  console.log(`echo ${quoted(message)} >&2; false`);
+  process.exit(1);
+}
+const { dir, path, snapshot } = workspace;
 console.log(`cd ${quoted(dir)}`);
 console.log(
   `export LAZY_PUNDIT_REPLAY=${quoted(join(FIXTURES, snapshot))} LAZY_PUNDIT_CLIPBOARD=off DRAFT=${quoted(path)}`,

@@ -6,14 +6,15 @@
  * file. A fifth argument runs only the tests whose names match it (vitest's
  * `-t`), for a guard where one test matters. Exits 0 when the mutation goes
  * red, 1 when it survives, 2 on a usage problem, 3 when the test file didn't
- * load or no test ran (nothing was tested).
+ * load or no test ran (nothing was tested). While a run holds a file, another
+ * run on it is refused (exit 2), naming its lock in the temp folder.
  *
  *   npm run -s mutate -- src/sleeper/fetcher.ts '<old>' '<new>' test/fetch-sleeper.test.ts ['<test name>']
  */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { type Report, verdict } from "./mutate-verdict.ts";
 
 function stop(message: string): never {
@@ -32,6 +33,22 @@ if (
     "usage: npm run -s mutate -- <src-file> <old> <new> <test-file> [<test name>]",
   );
 }
+
+// A second run on the same file would read this run's mutation as the
+// original and put it back afterwards, so one run per file at a time. The
+// lock is taken before the read and goes on any exit.
+const lock = join(
+  tmpdir(),
+  `lazy-pundit-mutate-${resolve(file).replaceAll(/[/\\:]/g, "_")}.lock`,
+);
+try {
+  writeFileSync(lock, String(process.pid), { flag: "wx" });
+} catch {
+  stop(
+    `another mutate is running on ${file}: wait for it to finish (a run in the background reports when it does), or delete ${lock} if none is running`,
+  );
+}
+process.on("exit", () => rmSync(lock, { force: true }));
 
 const original = readFileSync(file, "utf8");
 const count = original.split(oldText).length - 1;

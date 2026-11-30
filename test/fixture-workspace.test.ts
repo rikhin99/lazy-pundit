@@ -18,3 +18,19 @@ test("after fixture:workspace's lines, lazy-pundit runs the repo's CLI, not an i
     "Usage: lazy-pundit revise [options] <team|intro> <instruction>",
   ]);
 });
+
+test("a week with no committed snapshot stops a `set -e` script at the eval, before it runs on in the repo", () => {
+  const run = spawnSync(
+    "bash",
+    [
+      "-c",
+      'set -euo pipefail; eval "$(node scripts/fixture-workspace.ts 99)"; echo "ran on in $PWD"',
+    ],
+    { cwd: repo, encoding: "utf8" },
+  );
+  expect(run.status).toBe(1);
+  expect(run.stdout).toBe("");
+  expect(run.stderr).toBe(
+    "fixture:workspace: no committed snapshot for week 99\n",
+  );
+});
