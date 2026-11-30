@@ -441,6 +441,9 @@ describe("the repo's hooks", () => {
     ['gh "issue" comment 1 --body-file c.md', 2],
     ["gh issue 'comment' 1 --body 'Zorblax won'", 2],
     ['g""h issue comment 1 --body-file c.md', 2],
+    ["gh pr merge 1 --squash --body-file c.md", 2],
+    ["gh pr merge 1 --squash --body 'Zorblax won'", 2],
+    ["gh pr merge 1 --squash --body-file clean.md", 0],
     ['gh iss""ue comment 1 --body-file c.md', 2],
     [
       "python3 -c 'import os; os.system(\"gh issue comment 1 --body-file c.md\")'",

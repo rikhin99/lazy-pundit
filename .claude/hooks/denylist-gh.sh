@@ -8,7 +8,7 @@ cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // ""')
 
 # Quotes and backslashes are dropped first, since `g""h iss'ue'` still runs
 # `gh issue` (#155).
-printf '%s' "$cmd" | tr -d "\"'\\\\" | grep -Eq 'gh[[:space:]]+(issue|pr)[[:space:]]+(create|comment|edit|close|review)\b|gh[[:space:]]+api\b.*(body|mutation|--input|--field|=@)' || exit 0
+printf '%s' "$cmd" | tr -d "\"'\\\\" | grep -Eq 'gh[[:space:]]+(issue|pr)[[:space:]]+(create|comment|edit|close|review|merge)\b|gh[[:space:]]+api\b.*(body|mutation|--input|--field|=@)' || exit 0
 
 refuse() {
   printf 'denylist-gh.sh %s\n' "$1" >&2
