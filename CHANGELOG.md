@@ -12,6 +12,7 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 
 - Setup now says what lore is for and what to write in it. The comment at the top of a new `lore.md` lists the kinds of entry worth writing (league history, each manager's titles and habits, relationships and rivalries, running jokes) under the section each goes in, and the lore step ends by pointing you there. `draft` notes when `lore.md` has no entries yet, with its full path, and `setup`'s checklist reads `lore: done, no entries yet`. An older workspace's `lore.md` keeps its comment: re-run `setup lore` to get the new one, which shows the change and asks before writing it (#138).
 - The LLM is now asked to open each blurb and the week intro with its best line, since the Tabloid and Broadcast pages show only the first sentence (or bullet). It's also told the best line is often a stat or a result, not a lore line. Blurbs you write yourself are quoted the same way, so put your best line first (#145).
+- Lore is used more sparingly, and the same lore joke shouldn't come back every week. A first draft is told lore is seasoning: use it only where the week gives a reason (a result, a matchup between people with history, a rivalry week), so most blurbs have none. Each draft and `revise` is also shown the lore your last three published weeks cited, with the week and the words, and asked not to reuse it unless the week calls back to it on purpose (or, in `revise`, your instruction asks for it) (#146).
 
 ### Fixed
 

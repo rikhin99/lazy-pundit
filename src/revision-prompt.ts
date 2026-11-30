@@ -63,6 +63,7 @@ export function revisionPrompt(
       // One section, and the pundit may want it to open some other way.
       (_, unit) =>
         `Open the section with its best line, since the shared graphics show only the first ${unit}, unless the pundit's instruction says otherwise. The best line is often a stat or a result, not a lore line.`,
+      "this week calls back to one on purpose, or the pundit's instruction asks for it",
     ),
     "## Teams",
     req.baseline

@@ -39,7 +39,11 @@ import type {
 
 export { CLINCHED_LABEL } from "./validator/evidence.ts";
 export { normalize, wholeWords } from "./validator/names.ts";
-export { applyAutoTags, stripTags } from "./validator/tags.ts";
+export {
+  applyAutoTags,
+  loreCitations,
+  stripTags,
+} from "./validator/tags.ts";
 export type {
   AutoTag,
   CheckedClaim,

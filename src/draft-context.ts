@@ -38,6 +38,21 @@ export interface DraftContext {
    * has since left.
    */
   lastBlurbs?: LastBlurbs;
+  /**
+   * The recent lore: each lore citation in the season's last three published
+   * weeks, oldest first, each week's intro before its teams in ranking order.
+   * A cited section may since have left `lore.md`.
+   */
+  recentLore: LoreCitation[];
+}
+
+/** One lore citation in a recent published week. */
+export interface LoreCitation {
+  week: number;
+  /** The tag's section, as `{lore=<section>}` names it. */
+  section: string;
+  /** The bracketed words that cited it. */
+  words: string;
 }
 
 /**
@@ -60,7 +75,8 @@ export function draftContext(
   persona: Persona,
   lore: SentLore,
   stakes: SentStakes,
-  lastBlurbs?: LastBlurbs,
+  lastBlurbs: LastBlurbs | undefined,
+  recentLore: LoreCitation[],
 ): DraftContext {
   return {
     league: league.name,
@@ -79,5 +95,6 @@ export function draftContext(
     lore,
     stakes,
     ...(lastBlurbs ? { lastBlurbs } : {}),
+    recentLore,
   };
 }

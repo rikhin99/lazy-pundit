@@ -46,6 +46,8 @@ export const FIRST_DRAFT_SYSTEM = `You write the blurbs for a fantasy football l
 
 ${claimRules("Don't say where a team sits in this power ranking, how far it rose or fell, or which tier it's in: the pundit hasn't set the order yet. Standings ranks from the evidence (standing, pf_rank and the like) are fine.")}
 
+Lore is seasoning, not a quota: use a lore entry only where this week gives a reason, such as a result, a matchup between people with history, a rivalry week or a stat that echoes a manager's history. Most blurbs use none, and a ranking uses a few.
+
 ${READING_THE_EVIDENCE}
 
 Reply format
@@ -139,13 +141,16 @@ export function teamBlocks(
  * What every prompt opens with, through the league-wide items: the league
  * and week, the in-progress and corrections parts when they apply, the
  * persona with `bestLine`'s sentence (as `personaInstructions` takes it),
- * the lore and the stakes. Each line is followed by a blank one.
+ * the lore, the recent lore with `reuse` (when a joke may come back) and the
+ * stakes. Each line is followed by a blank one.
  */
 export function promptHead(
   ctx: DraftContext,
   bestLine: (what: string, unit: string) => string,
+  reuse: string,
 ): string[] {
   const lore = loreBlock(ctx);
+  const recent = recentLoreBlock(ctx, reuse);
   const stakes = stakesBlock(ctx);
   const inProgress = inProgressBlock(ctx);
   const drastic = correctionsBlock(ctx);
@@ -158,6 +163,7 @@ export function promptHead(
     personaInstructions(ctx.persona, bestLine),
     "",
     ...(lore ? [lore, ""] : []),
+    ...(recent ? [recent, ""] : []),
     ...(stakes ? [stakes, ""] : []),
     "## League-wide items",
     ...evidenceLines(ctx, ctx.evidence.league),
@@ -173,9 +179,25 @@ export function firstDraftPrompt(ctx: DraftContext): string {
       // The style pages quote only the first sentence or bullet (#145).
       (what, unit) =>
         `Open ${what} with its best line, since the shared graphics show only the first ${unit}. The best line is often a stat or a result, not a lore line.`,
+      "this week calls back to one on purpose",
     ),
     "## Teams",
     teamBlocks(ctx),
+  ].join("\n");
+}
+
+/**
+ * The recent lore as the prompt holds it, one line per citation, or nothing
+ * when there's none. `reuse` says when a joke may come back.
+ */
+export function recentLoreBlock(ctx: DraftContext, reuse: string): string {
+  if (ctx.recentLore.length === 0) return "";
+  return [
+    "## Recent lore",
+    `What the last published weeks cited from the lore. Don't reuse these words, or the joke behind them, unless ${reuse}.`,
+    ...ctx.recentLore.map(
+      (c) => `- w${c.week} {lore=${c.section}}: "${c.words}"`,
+    ),
   ].join("\n");
 }
 

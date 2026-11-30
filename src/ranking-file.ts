@@ -119,6 +119,27 @@ export class RankingFileError extends WorkspaceFileError {
   }
 }
 
+/** A published ranking and its week. */
+export interface PublishedWeek {
+  week: number;
+  ranking: RankingFile;
+}
+
+/** The season's frozen copies (`week-NN.published.md`) of weeks before `before`, newest first. */
+async function publishedFiles(
+  dir: string,
+  before: number,
+): Promise<{ name: string; week: number }[]> {
+  const files = await readdir(dir).catch(() => [] as string[]);
+  return files
+    .map((name) => ({
+      name,
+      week: Number(/^week-(\d+)\.published\.md$/.exec(name)?.[1]),
+    }))
+    .filter((f) => f.week < before)
+    .sort((a, b) => b.week - a.week);
+}
+
 /**
  * The season's last published ranking (`week-NN.published.md`) of a week
  * before `before`, or none before the first publish. One that can't be read is
@@ -128,15 +149,8 @@ export class RankingFileError extends WorkspaceFileError {
 export async function lastPublished(
   dir: string,
   before: number,
-): Promise<{ week: number; ranking: RankingFile } | undefined> {
-  const files = await readdir(dir).catch(() => [] as string[]);
-  const last = files
-    .map((name) => ({
-      name,
-      week: Number(/^week-(\d+)\.published\.md$/.exec(name)?.[1]),
-    }))
-    .filter((f) => f.week < before)
-    .sort((a, b) => b.week - a.week)[0];
+): Promise<PublishedWeek | undefined> {
+  const last = (await publishedFiles(dir, before))[0];
   if (!last) return undefined;
   const text = await readFile(join(dir, last.name), "utf8");
   try {
@@ -148,6 +162,34 @@ export async function lastPublished(
       { cause },
     );
   }
+}
+
+/**
+ * The season's published rankings of the `count` highest weeks before
+ * `before`, oldest first. One that can't be opened or read is left out
+ * rather than refused: unlike `lastPublished`'s, nothing measures from it.
+ */
+export async function recentPublished(
+  dir: string,
+  before: number,
+  count: number,
+): Promise<PublishedWeek[]> {
+  const recent = (await publishedFiles(dir, before)).slice(0, count).reverse();
+  const read = await Promise.all(
+    recent.map(async ({ name, week }) => {
+      const text = await readFile(join(dir, name), "utf8").catch(
+        () => undefined,
+      );
+      if (text === undefined) return [];
+      try {
+        return [{ week, ranking: parseRanking(name, text) }];
+      } catch (error) {
+        if (error instanceof WorkspaceFileError) return [];
+        throw error;
+      }
+    }),
+  );
+  return read.flat();
 }
 
 /**

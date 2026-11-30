@@ -10,7 +10,7 @@ import {
 } from "./config.ts";
 import { splitCorrectionLines } from "./corrections.ts";
 import type { Deps } from "./deps.ts";
-import { lastBlurbs } from "./draft.ts";
+import { lastBlurbs, recentLore } from "./draft.ts";
 import { type DraftContext, draftContext } from "./draft-context.ts";
 import { list } from "./evidence-pack.ts";
 import type { TeamId } from "./league.ts";
@@ -168,6 +168,7 @@ export async function revise(
     sent.lore,
     stakes,
     await lastBlurbs(checked.dir, week),
+    await recentLore(checked.dir, week),
   );
   const llmProse = await llmProseFile(checked);
   const config =
