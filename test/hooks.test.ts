@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -98,6 +104,9 @@ for (const dir of [CALL_DIR, CALL_HOME]) {
   writeFileSync(join(dir, "c.md"), "Zorblax won\n");
   writeFileSync(join(dir, "clean.md"), "Week 8 went to form.\n");
 }
+mkdirSync(join(CALL_DIR, "sub"));
+writeFileSync(join(CALL_DIR, "sub", "clean.md"), "Week 8 went to form.\n");
+writeFileSync(join(CALL_DIR, "a=c.md"), "Zorblax won\n");
 
 /** Each hook command's script, as a path under `.claude/hooks/`. */
 function hooks(): string[] {
@@ -363,6 +372,150 @@ describe("the repo's hooks", () => {
     const run = fromCall(command);
     expect(run.status).toBe(2);
     expect(run.stderr).toBe(`denylist-gh.sh ${message}\n`);
+  });
+
+  // In #147 and #153 the hook refused a body-file flag named only in quoted
+  // text or a heredoc, and let one through written in quotes or after a tab
+  // (#155). Text a shell runs, or that becomes words (an unquoted $X, xargs),
+  // is still read as a command.
+  test.each([
+    ['gh issue create --title "x --body-file -, y" --body z', 0],
+    ["gh issue create --title 'see -F foo' --body z", 0],
+    ['gh issue comment 1 --body "use --body-file to send it"', 0],
+    ["cat > s.sh <<EOF\ngh issue comment 1 --body-file nothere.md\nEOF", 0],
+    ['gh issue comment 1 --body "see --input x" --body-file clean.md', 0],
+    [
+      'gh issue comment 1 --body "use --body-file - here" --body-file clean.md',
+      0,
+    ],
+    ['gh issue comment 1 --title "go cd here" --body-file clean.md', 0],
+    [
+      "cat > s.sh <<'EOF'\ncd sub\nEOF\ngh issue comment 1 --body-file clean.md",
+      0,
+    ],
+    ["gh issue comment 1 --body x # --body-file nothere.md", 0],
+    [
+      "gh issue comment 1 --body \"$(cat <<'EOF'\nuse --body-file x)\nEOF\n)\"",
+      0,
+    ],
+    [
+      "cat > s.sh <<'EOF'\n$(gh issue comment 1 --body-file nothere.md)\nEOF",
+      0,
+    ],
+    ['gh issue create --title "Zorblax --body-file -, y" --body z', 2],
+    ["gh issue comment 1 --body \"$(cat <<'EOF'\nZorblax won\nEOF\n)\"", 2],
+    ["bash -c 'gh issue comment 1 --body-file nothere.md'", 2],
+    ["bash <<EOF\ngh issue comment 1 --body-file nothere.md\nEOF", 2],
+    [`bash -c 'gh issue comment 1 --body-file ${CALL_DIR}/clean.md'`, 0],
+    [`bash -c 'gh issue comment 1 --body-file ${CALL_DIR}/c.md'`, 2],
+    ["bash -c 'cd sub && gh issue comment 1 --body-file clean.md'", 2],
+    ["eval 'gh issue comment 1 --body-file nothere.md'", 2],
+    ['zsh -c "gh issue comment 1 --body-file nothere.md"', 2],
+    ["/bin/sh -ec 'gh issue comment 1 --body-file nothere.md'", 2],
+    ["echo 'gh issue comment 1 --body-file c.md' | sh", 2],
+    ["echo '--body-file c.md' | xargs gh issue comment 1", 2],
+    ["X='--body-file c.md'; gh issue comment 1 $X", 2],
+    ["gh issue comment 1 $(echo '--body-file c.md')", 2],
+    [`a=('--body-file c.md'); gh issue comment 1 \${a[@]}`, 2],
+    [`read -ra a <<< '--body-file c.md'; gh issue comment 1 "\${a[@]}"`, 2],
+    ["env -S 'gh issue comment 1 --body-file c.md'", 2],
+    ["source /dev/stdin <<EOF\ngh issue comment 1 --body-file c.md\nEOF", 2],
+    [". /dev/stdin <<EOF\ngh issue comment 1 --body-file c.md\nEOF", 2],
+    ["cat > s.sh <<EOF\n$(gh issue comment 1 --body-file c.md)\nEOF", 2],
+    ["cat > s.sh <<EOF\n`gh issue comment 1 --body-file c.md`\nEOF", 2],
+    ["gh issue comment 1 '--body-file' c.md", 2],
+    ["gh issue comment 1 '--body-file' clean.md", 0],
+    ['gh issue comment 1 "--body-file" c.md', 2],
+    ["gh issue comment 1 --body-file\tc.md", 2],
+    ["gh issue comment 1 --body-file\tclean.md", 0],
+    ['gh issue comment 1 --body-file"" c.md', 2],
+    ["gh issue comment 1 \\--body-file c.md", 2],
+    ["gh issue comment 1 $'--body-file' c.md", 2],
+    ["gh issue comment 1 $'\\x2d-body-file' c.md", 2],
+    ["gh issue create --title Week '-F' c.md", 2],
+    ["gh issue create --title Week -Fc.md", 2],
+    ["gh issue create --title Week -Fclean.md", 0],
+    ["gh api repos/o/r/issues/1/comments '--input' c.md", 2],
+    ["gh issue comment 1 --body-file a=c.md", 2],
+    ["gh\tissue comment 1 --body-file c.md", 2],
+    ['gh "issue" comment 1 --body-file c.md', 2],
+    ["gh issue 'comment' 1 --body 'Zorblax won'", 2],
+    ['g""h issue comment 1 --body-file c.md', 2],
+    ['gh iss""ue comment 1 --body-file c.md', 2],
+    [
+      "python3 -c 'import os; os.system(\"gh issue comment 1 --body-file c.md\")'",
+      2,
+    ],
+    ["perl -e 'system q(gh issue comment 1 --body-file c.md)'", 2],
+    ["awk 'BEGIN{system(\"gh issue comment 1 --body-file c.md\")}'", 2],
+    [
+      'node -e \'require("child_process").execSync("gh issue comment 1 --body-file c.md")\'',
+      2,
+    ],
+    ["X='gh issue comment 1 --body-file c.md'; $=X", 2],
+    ["(( 1 << 2 ))\ngh issue comment 1 --body-file c.md", 2],
+    ['echo "$((1<<2))"\ngh issue comment 1 --body-file c.md', 2],
+    [`Y=\${X-"}"} && gh issue comment 1 --body-file c.md && Z=""`, 2],
+    [
+      `echo "$(case a in a) echo "'" ;; esac)" && gh issue comment 1 --body-file c.md && echo "'"`,
+      2,
+    ],
+    ['gh issue comment 1 $"--body-file" c.md', 2],
+    ["gh issue comment 1 {--body-file,} c.md", 2],
+    ["gh issue create --title Week -F a=c.md", 2],
+    ["gh api graphql --field body=@c.md", 2],
+    ["gh api graphql --field=body=@c.md", 2],
+    ["gh api graphql --field id=1", 0],
+  ])(
+    "denylist-gh.sh on a flag in or out of quotes, %s exits %i",
+    (command, status) => {
+      expect(fromCall(command).status).toBe(status);
+    },
+  );
+
+  // In #146's sweep a path through $X was read as a folder named `$X` (#155).
+  test.each([
+    `X=${CALL_DIR}; gh issue comment 1 --body-file $X/sub/clean.md`,
+    `X=${CALL_DIR}; gh issue comment 1 --body-file "\${X}/clean.md"`,
+    "gh issue comment 1 --body-file $(pwd)/clean.md",
+    "gh issue comment 1 --body-file `pwd`/clean.md",
+    "gh api graphql -F body=@$HOME/clean.md",
+    "gh issue comment 1 --body-file <(command cat clean.md)",
+  ])(
+    "denylist-gh.sh refuses %s, saying it doesn't expand variables",
+    (command) => {
+      const run = fromCall(command);
+      expect(run.status).toBe(2);
+      expect(run.stderr).toContain("doesn't expand shell variables");
+      expect(run.stderr).toContain("write the path out in full");
+    },
+  );
+  test("denylist-gh.sh names a path holding a variable as written", () => {
+    const run = fromCall(
+      `X=${CALL_DIR}; gh issue comment 1 --body-file $X/sub/clean.md`,
+    );
+    expect(run.stderr).toContain(
+      "which file --body-file $X/sub/clean.md names",
+    );
+  });
+  test("denylist-gh.sh refuses a command nested past what it reads", () => {
+    const run = fromCall(
+      `gh issue comment 1 --body x ${"$(".repeat(25)}true${")".repeat(25)}`,
+    );
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain("since it nests too deep");
+  });
+  test("denylist-gh.sh refuses when its parse doesn't run, saying what to check", () => {
+    const run = spawnSync(join(ROOT, ".claude", "hooks", "denylist-gh.sh"), {
+      input: JSON.stringify({
+        tool_name: "Bash",
+        tool_input: { command: "gh issue comment 1 --body x" },
+      }),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: TMP, DENYLIST },
+      encoding: "utf8",
+    });
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain("check that node runs");
   });
 
   // In #92 a 138-line test append went through `cat >> test/… <<'EOF'`,
