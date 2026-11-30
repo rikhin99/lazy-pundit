@@ -263,6 +263,108 @@ describe("the repo's hooks", () => {
     );
   });
 
+  // In #153 a body went out unread from a pipe or a redirect, a `~` the shell
+  // leaves as it is (gh then reads a folder named `~`), a relative path after
+  // a `cd`, and gh api's --input. Where the hook can't tell what gh reads, it
+  // refuses.
+  const fromCall = (command: string) =>
+    runHook("denylist-gh.sh", command, DENYLIST, {
+      cwd: CALL_DIR,
+      home: CALL_HOME,
+    });
+  test.each([
+    ["command cat c.md | gh issue comment 1 --body-file -", 2],
+    ["gh issue comment 1 --body-file - < c.md", 2],
+    ["gh issue create --title Week -F - < clean.md", 2],
+    ["command cat clean.md | gh api repos/o/r/issues/1/comments --input -", 2],
+    ["gh api graphql -F query=@- < clean.md", 2],
+    ["gh issue comment 1 --body-file - <<'EOF' < c.md\nWeek 8.\nEOF", 2],
+    ['gh issue comment 1 --body-file - <<<"$(command cat c.md)"', 2],
+    ["command cat c.md | gh issue comment 1 --body-file - # <<", 2],
+    ["command cat c.md | gh issue comment 1 --body-file - && cat <<X\nX", 2],
+    ["command cat c.md - <<X | gh issue comment 1 --body-file -\nX", 2],
+    ["gh issue comment 1 --body-file /dev/stdin < c.md", 2],
+    ["gh issue comment 1 --body-file /dev/fd/0 < c.md", 2],
+    ["gh issue comment 1 --body-file - <<'EOF' | tee\nWeek 8.\nEOF", 0],
+    ["gh issue comment 1 --body-file - --title x <<-EOF\nWeek 8.\nEOF", 0],
+    ["gh issue comment 1 --body-file '~/clean.md'", 2],
+    ['gh issue comment 1 --body-file "~/clean.md"', 2],
+    ["gh issue comment 1 --body-file=~/clean.md", 2],
+    ["gh api graphql -f query='mutation' -F body=@~/clean.md", 2],
+    ["cd sub && gh issue comment 1 --body-file clean.md", 2],
+    ["cd /tmp; gh api graphql -f query='mutation' -F body=@clean.md", 2],
+    ["pushd sub && gh issue comment 1 --body-file clean.md", 2],
+    ["echo thigh && cd sub && gh issue comment 1 --body-file clean.md", 2],
+    [
+      "gh issue comment 1 --body-file clean.md; cd sub; gh issue comment 2 --body-file clean.md",
+      2,
+    ],
+    ["gh api repos/o/r/issues/1/comments --input c.md", 2],
+    ["gh api repos/o/r/issues/1/comments --input clean.md", 0],
+    ["gh api repos/o/r/issues/1/comments --input missing.md", 2],
+    [`cd sub && gh issue comment 1 --body-file ${CALL_DIR}/clean.md`, 0],
+    [`cd sub && gh issue comment 1 --body-file ${CALL_DIR}/c.md`, 2],
+    ["cd sub && gh issue comment 1 --body-file ~/clean.md", 0],
+    ["gh issue comment 1 --body-file clean.md && cd sub", 0],
+  ])("denylist-gh.sh on the body gh reads, %s exits %i", (command, status) => {
+    expect(fromCall(command).status).toBe(status);
+  });
+
+  const CHECKED_NOT = "so its text wasn't checked for real names:";
+  const STDIN = `since only a heredoc's text is part of the command, ${CHECKED_NOT} write the body to a file and name it by its absolute path, or send it as a heredoc.`;
+  const TILDE = `since the shell leaves a quoted ~, or one after = or @, as it is and gh then reads a folder named ~, ${CHECKED_NOT} name the file by its absolute path.`;
+  const CD = `since the command runs cd or pushd before gh, ${CHECKED_NOT} name the file by its absolute path.`;
+  test.each([
+    [
+      "command cat c.md | gh issue comment 1 --body-file -",
+      `couldn't read the body --body-file - takes from stdin, ${STDIN}`,
+    ],
+    [
+      "gh issue create --title Week -F - < clean.md",
+      `couldn't read the body -F - takes from stdin, ${STDIN}`,
+    ],
+    [
+      "command cat clean.md | gh api repos/o/r/issues/1/comments --input -",
+      `couldn't read the body --input - takes from stdin, ${STDIN}`,
+    ],
+    [
+      "gh issue comment 1 --body-file /dev/stdin < c.md",
+      `couldn't read the body --body-file /dev/stdin takes from stdin, ${STDIN}`,
+    ],
+    [
+      "gh issue comment 1 --body-file '~/clean.md'",
+      `couldn't tell which file --body-file '~/clean.md' names, ${TILDE}`,
+    ],
+    [
+      'gh issue comment 1 --body-file "~/clean.md"',
+      `couldn't tell which file --body-file "~/clean.md" names, ${TILDE}`,
+    ],
+    [
+      "gh issue comment 1 --body-file=~/clean.md",
+      `couldn't tell which file --body-file=~/clean.md names, ${TILDE}`,
+    ],
+    [
+      "gh api graphql -f query='mutation' -F body=@~/clean.md",
+      `couldn't tell which file -F body=@~/clean.md names, ${TILDE}`,
+    ],
+    [
+      "cd sub && gh issue comment 1 --body-file clean.md",
+      `couldn't tell which file --body-file clean.md names, ${CD}`,
+    ],
+    [
+      "pushd sub && gh api graphql -F body=@clean.md",
+      `couldn't tell which file -F body=@clean.md names, ${CD}`,
+    ],
+    [
+      "gh api repos/o/r/issues/1/comments --input missing.md",
+      `couldn't read the body file missing.md at ${CALL_DIR}/missing.md, ${CHECKED_NOT} write the file there first, or name it by its absolute path.`,
+    ],
+  ])("denylist-gh.sh refuses %s, saying why", (command, message) => {
+    const run = fromCall(command);
+    expect(run.status).toBe(2);
+    expect(run.stderr).toBe(`denylist-gh.sh ${message}\n`);
+  });
+
   // In #92 a 138-line test append went through `cat >> test/… <<'EOF'`,
   // carrying a garbled line.
   test.each([
