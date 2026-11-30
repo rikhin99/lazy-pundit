@@ -58,6 +58,7 @@ Each rule in `docs/agents/ticket-workflow.md` came from a ticket where its absen
 - In #142's retro, a `mutate` that removed `scripts/flake.ts`'s no-arguments guard turned that guard's spawn test into whole-suite runs, and stopping it skipped `mutate`'s restore (the file came back from its printed copy). The guard moved into `flakeArgs` in `scripts/flake-tally.ts`, tested as a function.
 - #142's retro built `npm run flake` in the same session after the sweep, taking it from 118k to 167k (past the 150k zone), with no review; the next retro filed its script change (#154) for a fresh session instead.
 - Step 2 listed `mutate`'s exit codes, a copy of its header that #154's time limit made stale; only the standards review noticed. Step 2 now points to the header.
+- In #153 the hook's first cut met the brief's rows, and the spec review found seven shell forms that still sent a body unread, each a red row and a second rewrite; and `sweep.md` piped a body in the shape the build refused, found by a grep before the sweep. Step 2 now points a hook change to `hooks.md`.
 
 ## Step 3: sweep
 

@@ -1,0 +1,9 @@
+# A change to a hook
+
+Read when a ticket changes a hook in `.claude/hooks/` or a check in `.husky/` (`ticket-workflow.md`, step 2).
+
+A hook that refuses a shape gets a row, before the reviews, for each other shell form with the same effect. In #153 the first cut met every row in the brief, and the spec review still found seven forms that went through: a `<<<` here-string, a `<<` in a comment, a heredoc given to another command, a pipe into `gh` beside a heredoc, `/dev/stdin` and `/dev/fd/0`, `pushd`, and a `gh ` inside a word (`thigh`) hiding the `cd` before it. Each cost a red row and a second rewrite of the hook. Go through that list for the shape at hand, and add any form the shape suggests: another command's redirect, a word the shell reads as the same one, a second command in the call.
+
+A hook that refuses a new shape: `git grep` the docs for that shape, and rewrite each hit in the same commit. In #153 `sweep.md` appended a ticket section by piping into `gh issue edit --body-file -`, which the build now refused; a grep before the sweep found it.
+
+A hook's tests run it as the harness does, through `runHook` in `test/hooks.test.ts`. Text the build sends through Bash (a script, a heredoc) is checked by the hooks too, so a script holding the refused shape goes in a scratch file run by path.

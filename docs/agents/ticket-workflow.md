@@ -38,6 +38,7 @@ Before the first test, read the case file in `docs/agents/workflow/` for each ca
 - A ticket that says to diagnose before choosing a fix: `diagnose.md`.
 - A test that fails only sometimes, or a fix to code a watcher, timer or parallel run drives: `flake.md`.
 - A change to `scripts/scrub-*.ts` or a committed fixture set: `fixtures.md`.
+- A change to a hook in `.claude/hooks/` or a check in `.husky/`: `hooks.md`.
 - A change to a helper in `test/support/`, or one that adds something to every draft's output: `test-helpers.md`.
 - A change to `package.json`'s `bin`, `files`, `dependencies` or `scripts`, to `src/cli.ts`'s entry, to `scripts/release.ts` or `scripts/install-smoke.sh`: run `npm run -s install:smoke` (about 20s) right after the commit, before the sweep. It installs HEAD, so a run before the commit tests the code without your change. On a failure, fix it and amend: nothing is pushed yet. CI runs it only after the push, and the pre-commit hook doesn't.
 
