@@ -68,13 +68,35 @@ const REFUSED: Record<string, object> = {
   },
 };
 
-/** Runs a hook as the harness does, on a Bash command. */
-function runHook(hook: string, command: string, denylist = DENYLIST) {
+/**
+ * Runs a hook as the harness does, on a Bash command, from the repo root.
+ * `cwd` is the Bash call's folder, sent in the input; `home` is its `HOME`.
+ */
+function runHook(
+  hook: string,
+  command: string,
+  denylist = DENYLIST,
+  { cwd, home }: { cwd?: string; home?: string } = {},
+) {
   return spawnSync(join(ROOT, ".claude", "hooks", hook), {
-    input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }),
-    env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT, DENYLIST: denylist },
+    input: JSON.stringify({ tool_name: "Bash", cwd, tool_input: { command } }),
+    env: {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: ROOT,
+      DENYLIST: denylist,
+      ...(home ? { HOME: home } : {}),
+    },
     encoding: "utf8",
   });
+}
+
+// A Bash call's folder and HOME for the body-file cases, each holding a
+// c.md with a denied name and a clean.md without one (#147).
+const CALL_DIR = mkdtempSync(join(tmpdir(), "lazy-pundit-call-"));
+const CALL_HOME = mkdtempSync(join(tmpdir(), "lazy-pundit-home-"));
+for (const dir of [CALL_DIR, CALL_HOME]) {
+  writeFileSync(join(dir, "c.md"), "Zorblax won\n");
+  writeFileSync(join(dir, "clean.md"), "Week 8 went to form.\n");
 }
 
 /** Each hook command's script, as a path under `.claude/hooks/`. */
@@ -184,6 +206,61 @@ describe("the repo's hooks", () => {
     ["gh issue list --search Zorblax", 0],
   ])("denylist-gh.sh on %s exits %i", (command, status) => {
     expect(runHook("denylist-gh.sh", command).status).toBe(status);
+  });
+
+  // In #147 a body file named by `~` or a relative path went out unchecked,
+  // since the hook looked for it from its own folder. `gh` reads it from the
+  // Bash call's folder, with `~` expanded by the shell.
+  test.each([
+    ["gh issue comment 1 --body-file c.md", 2],
+    ["gh issue comment 1 --body-file clean.md", 0],
+    ["gh issue comment 1 --body-file ~/c.md", 2],
+    ["gh issue comment 1 --body-file ~/clean.md", 0],
+    ["gh issue create --title Week -F ~/c.md", 2],
+    ["gh api graphql -f query='mutation' -F body=@c.md", 2],
+    ["gh api graphql -f query='mutation' -F id=123", 0],
+    ["gh api graphql -f query='mutation' -F labels[]=bug -F x.y=1", 0],
+    ["gh issue comment 1 --body-file - <<'EOF'\nWeek 8 went to form.\nEOF", 0],
+    ["gh issue comment 1 --body-file - <<'EOF'\nZorblax won\nEOF", 2],
+  ])(
+    "denylist-gh.sh from the call's folder on %s exits %i",
+    (command, status) => {
+      const run = runHook("denylist-gh.sh", command, DENYLIST, {
+        cwd: CALL_DIR,
+        home: CALL_HOME,
+      });
+      expect(run.status).toBe(status);
+    },
+  );
+
+  const UNCHECKED =
+    "so its text wasn't checked for real names: write the file there first, or name it by its absolute path.";
+  test.each([
+    [
+      "gh issue comment 1 --body-file ~/missing.md",
+      `~/missing.md at ${CALL_HOME}/missing.md`,
+    ],
+    [
+      "gh issue comment 1 --body-file missing.md",
+      `missing.md at ${CALL_DIR}/missing.md`,
+    ],
+    [
+      "gh api graphql -f query='mutation' -F body=@missing.md",
+      `missing.md at ${CALL_DIR}/missing.md`,
+    ],
+    [
+      "gh issue comment 1 --body-file /nowhere-147/missing.md",
+      "/nowhere-147/missing.md",
+    ],
+  ])("denylist-gh.sh refuses %s, naming the body file", (command, named) => {
+    const run = runHook("denylist-gh.sh", command, DENYLIST, {
+      cwd: CALL_DIR,
+      home: CALL_HOME,
+    });
+    expect(run.status).toBe(2);
+    expect(run.stderr).toBe(
+      `denylist-gh.sh couldn't read the body file ${named}, ${UNCHECKED}\n`,
+    );
   });
 
   // In #92 a 138-line test append went through `cat >> test/… <<'EOF'`,
