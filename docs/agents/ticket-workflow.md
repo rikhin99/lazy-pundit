@@ -30,7 +30,7 @@ Before the first test, read the case file in `docs/agents/workflow/` for each ca
 
 - A change to `src/validator.ts` or `src/validator/`: `validator.md` (`claims:diff` before the reviews).
 - A new evidence ID, or a new shape of one's value: `evidence.md`.
-- A new error or warning, or a new state reaching an existing one (a new reason, transport or environment variable, or a state where a glossary noun no longer holds, as week 0 has no starting order): `messages.md`.
+- A new error or warning (from the CLI, a script or a hook), or a new state reaching an existing one (a new reason, transport or environment variable, or a state where a glossary noun no longer holds, as week 0 has no starting order): `messages.md`.
 - A new `drive-wizard.exp` scenario, or a change to a wizard prompt (`cli.ts`) or a setup step (`init.ts`): `wizard.md`.
 - A new or changed expect driver (`drive-wizard.exp`, `drive-table.exp`) or a scenario in one: `pty.md`.
 - A change to a style page (`style-pages.ts`): `style-pages.md`.
