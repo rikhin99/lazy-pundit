@@ -61,4 +61,4 @@ Done when the subagent's report accounts for every open ticket, and the main ses
 
 ## 4. Measure
 
-Run `/context` and compare it with the 150k smart zone, run `npm run trace` for where the context went, then run `/retro`. The user pushes `main` (`! git push origin main`); `git push` is blocked for agents. After the push, run `gh run watch` (or `gh run list --limit 1` once it's done) and report the CI result.
+Run `/context` and compare it with the 150k smart zone, run `npm run trace` for where the context went, then run `/retro`. A retro item that adds or changes a script or a check is filed as a ticket and built in a fresh session, where it gets its own review, unless the session is under 100k; a doc line is written here. The user pushes `main` (`! git push origin main`); `git push` is blocked for agents. After the push, run `gh run watch` (or `gh run list --limit 1` once it's done) and report the CI result.
