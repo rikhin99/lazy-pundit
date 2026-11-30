@@ -22,6 +22,14 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 - The style pages' quotes and the Tabloid's headline no longer stop at an initial: a blurb starting "J.K. Dobbins went off for 30." is quoted whole, not as "J.K." (#145).
 - The preview page reloads once per save on a busy machine, not twice, and no longer flashes an empty draft when your editor empties the file a moment before writing it (#142).
 
+### Not in it yet
+
+- Yahoo leagues.
+- `season add` and `handles`, for carrying a workspace into a new season.
+- Playoff status for leagues with median scoring or divisions.
+- Setting up a Sleeper league before its draft (#141).
+- A way back to an earlier answer in `init` (#103).
+
 ## 0.1.2
 
 ### Added
