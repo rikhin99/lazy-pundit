@@ -1,13 +1,20 @@
 import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { draft, type LlmRequest, revise } from "../src/index.ts";
+import {
+  check,
+  draft,
+  type LlmRequest,
+  problemLine,
+  revise,
+} from "../src/index.ts";
 import { FIRST_DRAFT_SYSTEM } from "../src/prompt.ts";
 import { REVISION_SYSTEM } from "../src/revision-prompt.ts";
 import { scriptedLlm } from "./support/llm.ts";
 import {
   atWeek,
   fearTheTurtle,
+  preseasonDraft,
   published,
   rankingsDir,
   withFrontMatter,
@@ -227,5 +234,199 @@ describe("recent lore in the prompt", () => {
         "",
       ].join("\n"),
     );
+  });
+});
+
+/** A draft's text with `words` put at the start of the named section's blurb ("Intro" or a team's name). */
+function citedUnder(text: string, name: string, words: string): string {
+  const heading = new RegExp(`^## ${name} \\{[^}]*\\}\\n`, "m");
+  expect(text).toMatch(heading);
+  return text.replace(heading, (h) => `${h}${words} `);
+}
+
+/**
+ * Drafts week 9 without a key (stat lines) and puts each section's cited
+ * words at the start of its blurb, keyed by the section's heading name
+ * ("Intro" or a team's name). Returns the draft's text after.
+ */
+async function citedDraft(
+  dir: string,
+  deps: Awaited<ReturnType<typeof publishedWeeks>>["deps"],
+  cited: Record<string, string>,
+): Promise<string> {
+  const { anthropicApiKey: _, ...noKey } = deps.env;
+  const { path } = await draft(dir, { ...deps, env: noKey });
+  let text = await readFile(path, "utf8");
+  for (const [name, words] of Object.entries(cited)) {
+    text = citedUnder(text, name, words);
+  }
+  await writeFile(path, text);
+  return text;
+}
+
+/** The 1-based file line just under a section's heading, where its cited words start. */
+function lineUnder(text: string, name: string): number {
+  return text.split("\n").findIndex((l) => l.startsWith(`## ${name} {`)) + 2;
+}
+
+const loreProblems = async (dir: string) =>
+  (await check(dir)).problems.filter((p) => p.kind.startsWith("lore-"));
+
+describe("check's lore repeats", () => {
+  test("lists a citation whose words match recent lore's, ignoring case, spacing and end punctuation, naming the latest week", async () => {
+    const { dir, deps } = await publishedWeeks({
+      7: { intro: "[the 2019 trade veto]{lore=league}" },
+      8: { hustle: "[the 2019 trade veto]{lore=league}" },
+    });
+    const text = await citedDraft(dir, deps, {
+      "Bench Mob": `["The 2019  trade veto!"]{lore=league}`,
+    });
+
+    const problems = await loreProblems(dir);
+    expect(problems).toEqual([
+      {
+        severity: "soft",
+        team: "sleeper:3",
+        section: "Bench Mob",
+        line: lineUnder(text, "Bench Mob"),
+        text: '"The 2019  trade veto!"',
+        kind: "lore-repeat",
+        reason: "repeats the lore joke from week 8 ({lore=league})",
+      },
+    ]);
+    expect(problems.map(problemLine)).toEqual([
+      `· line ${lineUnder(text, "Bench Mob")} Bench Mob: ""The 2019  trade veto!"" lore repeat: repeats the lore joke from week 8 ({lore=league})`,
+    ]);
+  });
+
+  test("other words, or words cited more than three published weeks back, aren't a repeat", async () => {
+    const { dir, deps } = await publishedWeeks({
+      5: { hustle: "[the 2018 punt]{lore=manager:cy}" },
+      6: {},
+      7: {},
+      8: {
+        intro: "[the 2019 trade veto]{lore=league}",
+        hustle: "[!]{lore=league}",
+      },
+    });
+    await citedDraft(dir, deps, {
+      "Bench Mob": "[the 2018 punt]{lore=manager:cy}",
+      "Gus Bus": "[the 2019 trade]{lore=league}",
+      "Tank Brigade": "[?]{lore=league}",
+    });
+
+    expect(await loreProblems(dir)).toEqual([]);
+  });
+
+  /**
+   * Weeks 7 and 8 each cite words the draft repeats; week 7's frozen copy
+   * is then spoiled (week 8's is the movement baseline, which `check`
+   * refuses when damaged), so only week 8's repeat is left.
+   */
+  async function spoiledWeek7(spoil: (path: string) => Promise<void>) {
+    const { dir, deps } = await publishedWeeks({
+      7: { hustle: "[still on dial-up]{lore=manager:gone}" },
+      8: { hustle: "[the league's dentist]{lore=manager:bo}" },
+    });
+    const text = await citedDraft(dir, deps, {
+      "Bench Mob": "[still on dial-up]{lore=manager:gone}",
+      "Gus Bus": "[the league's dentist]{lore=manager:bo}",
+    });
+    await spoil(join(rankingsDir(dir), "week-07.published.md"));
+
+    expect(await loreProblems(dir)).toEqual([
+      {
+        severity: "soft",
+        team: "sleeper:1",
+        section: "Gus Bus",
+        line: lineUnder(text, "Gus Bus"),
+        text: "the league's dentist",
+        kind: "lore-repeat",
+        reason: "repeats the lore joke from week 8 ({lore=manager:bo})",
+      },
+    ]);
+  }
+
+  test("a recent week whose frozen copy can't be parsed is passed over, and the others still count", async () => {
+    await spoiledWeek7((path) => writeFile(path, "not a ranking"));
+  });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a recent week whose frozen copy can't be opened is passed over, and the others still count",
+    async () => {
+      await spoiledWeek7((path) => chmod(path, 0o000));
+    },
+  );
+});
+
+describe("check's lore-heavy item", () => {
+  const heavy = (citing: number, sections: number) => ({
+    severity: "soft",
+    team: null,
+    section: "League",
+    line: null,
+    text: "",
+    kind: "lore-heavy",
+    reason: `lore in ${citing} of ${sections} sections; most blurbs use none, and a ranking uses a few`,
+  });
+
+  test("is listed when more than a third of the sections cite lore, the intro counting as one", async () => {
+    const { dir, deps } = await publishedWeeks({ 8: {} });
+    await citedDraft(dir, deps, {
+      Intro: "[the 2019 trade veto]{lore=league}",
+      "Bench Mob": "[the league's dentist]{lore=manager:bo}",
+      "Gus Bus": "[still on dial-up]{lore=manager:gone}",
+      "Tank Brigade": "[the 2018 punt]{lore=manager:cy}",
+      "Snap Judgement": "[the snap]{lore=league}",
+    });
+
+    const problems = await loreProblems(dir);
+    expect(problems).toEqual([heavy(5, 13)]);
+    expect(problems.map(problemLine)).toEqual([
+      "· League: lore-heavy: lore in 5 of 13 sections; most blurbs use none, and a ranking uses a few",
+    ]);
+  });
+
+  test("isn't listed at a third, a section with two citations counting once", async () => {
+    const { dir, deps } = await publishedWeeks({ 8: {} });
+    await citedDraft(dir, deps, {
+      Intro: "[the 2019 trade veto]{lore=league}",
+      "Bench Mob":
+        "[the league's dentist]{lore=manager:bo} [and the floss]{lore=manager:bo}",
+      "Gus Bus": "[still on dial-up]{lore=manager:gone}",
+      "Tank Brigade": "[the 2018 punt]{lore=manager:cy}",
+    });
+
+    expect(await loreProblems(dir)).toEqual([]);
+  });
+
+  /** A week-0 draft (12 teams, no intro) with lore cited in the first `citing` of five teams. */
+  async function weekZero(citing: number) {
+    const { dir, result, text } = await preseasonDraft();
+    const teams = [
+      "Gus Bus",
+      "Bench Mob",
+      "Pylon Patrol",
+      "Tank Brigade",
+      "Snap Judgement",
+    ];
+    await writeFile(
+      result.path,
+      teams
+        .slice(0, citing)
+        .reduce(
+          (t, name) => citedUnder(t, name, "[a joke]{lore=league}"),
+          text,
+        ),
+    );
+    return dir;
+  }
+
+  test("is listed on a week-0 draft too", async () => {
+    expect(await loreProblems(await weekZero(5))).toEqual([heavy(5, 12)]);
+  });
+
+  test("isn't listed at exactly a third", async () => {
+    expect(await loreProblems(await weekZero(4))).toEqual([]);
   });
 });

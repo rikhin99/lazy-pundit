@@ -481,6 +481,15 @@ export function preseason(deps: Deps, patch: Preseason = {}): Deps {
   };
 }
 
+/** Fear The Turtle drafted at week 0 from `preseason`'s replay, with the draft's result and text. */
+export async function preseasonDraft(patch?: Preseason) {
+  const ws = await fearTheTurtle(1);
+  ws.deps = preseason(ws.deps, patch);
+  const result = await draft(ws.dir, ws.deps);
+  const text = await readFile(result.path, "utf8");
+  return { ...ws, result, text };
+}
+
 /** `preseason`'s replay written as a snapshot, for the CLI's `LAZY_PUNDIT_REPLAY`: its folder. */
 export async function preseasonReplay(patch?: Preseason): Promise<string> {
   const deps = preseason(atWeek(await operator(), 1), patch);

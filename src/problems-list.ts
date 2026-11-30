@@ -20,6 +20,8 @@ const KINDS: Record<Problem["kind"], string> = {
   "cant-compare": "can't compare",
   "correction-missing": "correction not in the draft",
   "relaxed-persona": "relaxed persona",
+  "lore-repeat": "lore repeat",
+  "lore-heavy": "lore-heavy",
 };
 
 /**

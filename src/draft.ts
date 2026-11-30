@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   checkDraft,
   type Problem,
+  recentLore,
   withGateFailures,
   withLeagueItem,
 } from "./check.ts";
@@ -21,7 +22,6 @@ import {
   type DraftContext,
   draftContext,
   type LastBlurbs,
-  type LoreCitation,
 } from "./draft-context.ts";
 import { type DraftData, draftData } from "./draft-data.ts";
 import type { League } from "./league.ts";
@@ -59,7 +59,6 @@ import {
   type DraftProse,
   lastPublished,
   lastPublishedMeta,
-  recentPublished,
   renderDraft,
 } from "./ranking-file.ts";
 import { dataChangedWarning, fetchOrContinue } from "./refresh.ts";
@@ -70,7 +69,7 @@ import {
   sentStakes,
   stakesWarnings,
 } from "./stakes.ts";
-import { loreCitations, stripTags } from "./validator.ts";
+import { stripTags } from "./validator.ts";
 import {
   rankingsDir,
   readWorkspace,
@@ -355,24 +354,6 @@ export async function lastBlurbs(
       ),
     ),
   };
-}
-
-/**
- * The recent lore for a draft of `week`: the lore citations in the season's
- * last three published weeks before it, each week's intro first, then its
- * teams in ranking order.
- */
-export async function recentLore(
-  dir: string,
-  week: number,
-): Promise<LoreCitation[]> {
-  const weeks = await recentPublished(dir, week, 3);
-  return weeks.flatMap(({ week, ranking }) =>
-    [
-      ranking.intro ?? "",
-      ...ranking.entries.flatMap((e) => (e.kind === "team" ? [e.blurb] : [])),
-    ].flatMap((text) => loreCitations(text).map((c) => ({ week, ...c }))),
-  );
 }
 
 /** The end of a fallback reason when the LLM never replied. */

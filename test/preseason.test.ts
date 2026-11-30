@@ -21,6 +21,7 @@ import {
   type Preseason,
   patchingTransport,
   preseason,
+  preseasonDraft,
   published,
   rankingsDir,
   writeSettings,
@@ -56,14 +57,6 @@ const unevenPoints: Preseason = {
     r.settings.fpts = r.roster_id * 10;
   },
 };
-
-async function preseasonDraft(patch?: Preseason) {
-  const ws = await fearTheTurtle(1);
-  ws.deps = preseason(ws.deps, patch);
-  const result = await draft(ws.dir, ws.deps);
-  const text = await readFile(result.path, "utf8");
-  return { ...ws, result, text };
-}
 
 /** The draft's team sections, each from its heading to the next. */
 function sections(text: string): string[] {

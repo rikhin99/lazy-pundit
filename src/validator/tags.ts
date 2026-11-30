@@ -55,13 +55,13 @@ export function stripTags(text: string): string {
   return unwrap(text).plain;
 }
 
-/** Each `[words]{lore=<section>}` in the text, in order. */
+/** Each `[words]{lore=<section>}` in the text, in order, with its tag's offset in the text. */
 export function loreCitations(
   text: string,
-): { section: string; words: string }[] {
+): { section: string; words: string; start: number }[] {
   return unwrap(text)
     .tags.filter((t) => t.kind === "lore")
-    .map((t) => ({ section: t.value, words: t.inner }));
+    .map((t) => ({ section: t.value, words: t.inner, start: t.start }));
 }
 
 /** The text with each auto-tag added around its words; no word changes. */

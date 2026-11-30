@@ -52,6 +52,12 @@ One headed part of a league's lore: the league, a manager, a team, relationships
 The lore a league's last three published weeks of the season cited, each with its week, its section and the words that cited it. A draft is shown it so it doesn't repeat a joke, unless it calls back to one on purpose.
 _Avoid_: used lore, lore history
 
+**Lore repeat**:
+A soft problem at a lore citation in a draft whose words match a recent lore citation's, ignoring case, spacing and punctuation at either end: "repeats the lore joke from week 8 ({lore=league})", naming the latest week that cited them and its section. It's soft, since a pundit may call back to a joke on purpose. It isn't a blurb problem. A recent week whose frozen copy can't be read is passed over without a word, as the prompt's recent lore does.
+
+**Lore-heavy item**:
+A soft league item when more than a third of a draft's sections cite lore, the week intro counting as one and a section counting once however many citations it holds: "lore in 5 of 13 sections; most blurbs use none, and a ranking uses a few". A week-0 draft gets it too.
+
 **Personal-data warning**:
 A warning, with line numbers, that lore looks like it holds a phone number, an email, a street address, a long run of digits or a date of birth. It comes from a deterministic check each time lore is read, and before any draft sends lore. It warns and doesn't stop the draft.
 

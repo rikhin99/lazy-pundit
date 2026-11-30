@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { corrections, uncarriedCorrections } from "./corrections.ts";
+import type { LoreCitation } from "./draft-context.ts";
 import { draftData } from "./draft-data.ts";
 import {
   refuseUneditableFrontMatter,
@@ -31,6 +32,7 @@ import {
   lastPublishedMeta,
   parseRanking,
   type RankingFile,
+  recentPublished,
 } from "./ranking-file.ts";
 import {
   readSnapshot,
@@ -49,6 +51,7 @@ import {
   type ClaimStatus,
   type EvidencePack,
   isHard,
+  loreCitations,
   type OrderEvidence,
   stripTags,
   type ValidatorInput,
@@ -92,7 +95,9 @@ export interface Problem {
    * `correction-missing`: a drastic correction the draft cites nowhere, a
    * league item naming the intro line to add. `relaxed-persona`: the
    * relaxed-persona item, a league item on a draft whose recorded persona
-   * relaxes the family league.
+   * relaxes the family league. `lore-repeat`: a lore repeat, at a lore
+   * citation whose words recent lore cited. `lore-heavy`: the lore-heavy
+   * item, a league item.
    */
   kind:
     | Exclude<ClaimStatus, "verified">
@@ -107,7 +112,9 @@ export interface Problem {
     | "correction-timing"
     | "cant-compare"
     | "correction-missing"
-    | "relaxed-persona";
+    | "relaxed-persona"
+    | "lore-repeat"
+    | "lore-heavy";
   /** Why, in words the pundit reads. */
   reason: string;
   /** For a stale claim: what changed since it held. */
@@ -267,6 +274,13 @@ export async function checkDraft(
     ...uncarriedCorrections(found.items, written).map((reason) =>
       leagueItem("correction-missing", reason),
     ),
+    ...loreRepeats(
+      written,
+      ranking,
+      teamNames(league),
+      await recentLore(dir, week),
+    ),
+    ...loreHeavy(ranking),
   );
   problems.sort(byHardThenLine);
 
@@ -388,24 +402,7 @@ function reviewProse(input: {
 } {
   const { text: written, ranking, league, evidence, order, before } = input;
   const names = teamNames(league);
-
-  const sections: { team: TeamId | null; text: string; start: number }[] = [];
-  if (ranking.intro !== undefined) {
-    sections.push({
-      team: null,
-      text: ranking.intro,
-      start: ranking.introStart ?? 0,
-    });
-  }
-  for (const e of ranking.entries) {
-    if (e.kind === "team" && e.blurb) {
-      sections.push({
-        team: e.team as TeamId,
-        text: e.blurb,
-        start: e.blurbStart,
-      });
-    }
-  }
+  const sections = proseSections(ranking);
 
   const problems: Problem[] = [];
   const autoTags: { start: number; end: number; id: string }[] = [];
@@ -415,8 +412,7 @@ function reviewProse(input: {
   const inProgress = league.weeks.some((w) => w.week === recorded && !w.scored)
     ? recorded
     : undefined;
-  const lineAt = (offset: number) =>
-    written.slice(0, offset).split("\n").length;
+  const lineAt = (offset: number) => lineOf(written, offset);
   for (const s of sections) {
     const result = validate({
       text: s.text,
@@ -428,10 +424,7 @@ function reviewProse(input: {
       swearing: ranking.meta.persona.swearing,
       before,
     });
-    const at = {
-      team: s.team,
-      section: s.team ? (names.get(s.team) ?? s.team) : "Intro",
-    };
+    const at = sectionAt(s, names);
     const plain = stripTags(s.text);
     const claimAt = (c: CheckedClaim, severity: Problem["severity"]) => {
       // A claim starts outside any tag, so the text before it strips whole.
@@ -507,6 +500,138 @@ function reviewProse(input: {
     }
   }
   return { problems, autoTags, problemClaims };
+}
+
+/** One section of a draft's prose: the intro or a team's blurb, at its offset in the file. */
+interface ProseSection {
+  team: TeamId | null;
+  text: string;
+  start: number;
+}
+
+/** The intro, then each team's blurb that has words, in ranking order. */
+function proseSections(ranking: RankingFile): ProseSection[] {
+  const sections: ProseSection[] = [];
+  if (ranking.intro !== undefined) {
+    sections.push({
+      team: null,
+      text: ranking.intro,
+      start: ranking.introStart ?? 0,
+    });
+  }
+  for (const e of ranking.entries) {
+    if (e.kind === "team" && e.blurb) {
+      sections.push({
+        team: e.team as TeamId,
+        text: e.blurb,
+        start: e.blurbStart,
+      });
+    }
+  }
+  return sections;
+}
+
+/** Where a problem in a section sits: its team, and its name as the league reads it. */
+function sectionAt(
+  s: ProseSection,
+  names: Map<string, string>,
+): Pick<Problem, "team" | "section"> {
+  return {
+    team: s.team,
+    section: s.team ? (names.get(s.team) ?? s.team) : "Intro",
+  };
+}
+
+/** The 1-based line of the file `text` that `offset` falls on. */
+function lineOf(text: string, offset: number): number {
+  return text.slice(0, offset).split("\n").length;
+}
+
+/**
+ * The recent lore for a draft of `week`: the lore citations in the season's
+ * last three published weeks before it, each week's intro first, then its
+ * teams in ranking order. A recent week whose frozen copy can't be opened
+ * or parsed is left out.
+ */
+export async function recentLore(
+  dir: string,
+  week: number,
+): Promise<LoreCitation[]> {
+  const weeks = await recentPublished(dir, week, 3);
+  return weeks.flatMap(({ week, ranking }) =>
+    [
+      ranking.intro ?? "",
+      ...ranking.entries.flatMap((e) => (e.kind === "team" ? [e.blurb] : [])),
+    ].flatMap((text) =>
+      loreCitations(text).map(({ section, words }) => ({
+        week,
+        section,
+        words,
+      })),
+    ),
+  );
+}
+
+/** Cited words as a lore repeat compares them: case, spacing and punctuation at either end ignored. */
+function loreWords(words: string): string {
+  return words
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+}
+
+/**
+ * A lore repeat for each lore citation in the draft whose words a recent
+ * lore citation used, naming the latest week that did. `recent` runs
+ * oldest week first.
+ */
+function loreRepeats(
+  written: string,
+  ranking: RankingFile,
+  names: Map<string, string>,
+  recent: LoreCitation[],
+): Problem[] {
+  const latest = new Map<string, LoreCitation>();
+  for (const c of recent) {
+    const words = loreWords(c.words);
+    if (words) latest.set(words, c);
+  }
+  return proseSections(ranking).flatMap((s) =>
+    loreCitations(s.text).flatMap((c) => {
+      const earlier = latest.get(loreWords(c.words));
+      if (!earlier) return [];
+      return [
+        {
+          ...sectionAt(s, names),
+          severity: "soft",
+          line: lineOf(written, s.start + c.start),
+          text: c.words,
+          kind: "lore-repeat",
+          reason: `repeats the lore joke from week ${earlier.week} ({lore=${earlier.section}})`,
+        } satisfies Problem,
+      ];
+    }),
+  );
+}
+
+/**
+ * The lore-heavy item, when more than a third of the draft's sections cite
+ * lore: the intro counts as a section, each team's place as one, and a
+ * section counts once however many citations it holds.
+ */
+function loreHeavy(ranking: RankingFile): Problem[] {
+  const teams = ranking.entries.filter((e) => e.kind === "team").length;
+  const sections = teams + (ranking.intro !== undefined ? 1 : 0);
+  const citing = proseSections(ranking).filter(
+    (s) => loreCitations(s.text).length > 0,
+  ).length;
+  if (citing * 3 <= sections) return [];
+  return [
+    leagueItem(
+      "lore-heavy",
+      `lore in ${citing} of ${sections} sections; most blurbs use none, and a ranking uses a few`,
+    ),
+  ];
 }
 
 /** Why a word-list hit is a problem. */
