@@ -340,7 +340,7 @@ An LLM rewrite of one team's blurb, or the week intro, that follows the pundit's
 _Avoid_: Rewrite, regenerate
 
 **Hand-in**:
-An assistant's first-draft reply, written from what `prompt` gives it and handed to `draft --from`, which puts each section through the LLM gate and writes it into the latest draft, and into the LLM prose file as the assistant's. A hand-in makes no LLM provider call, so it adds no spend and writes no LLM transcript.
+An assistant's first-draft reply, written from what `prompt` gives it and handed to `draft --from`, which puts each section through the LLM gate and writes it into the latest draft, and into the LLM prose file as the assistant's. A section that fails the gate isn't written: the tool prints the LLM provider's retry prompt for the failing sections alone, and the assistant hands them in again; after two retries it hands them in with `--keep`, which writes each one's best attempt with a gate failure for each fault. A section the pundit has edited since the tool last wrote it (its stat line, or the LLM prose file's text) refuses the whole hand-in unless `--force`. A hand-in makes no LLM provider call, so it adds no spend and writes no LLM transcript.
 _Avoid_: Submission, upload
 
 **Draft context**:

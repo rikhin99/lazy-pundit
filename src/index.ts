@@ -18,8 +18,10 @@ export {
   type AssistantPrompt,
   AssistantRefusal,
   assistantPrompt,
+  type HandInOptions,
   type HandInResult,
   handIn,
+  type RetryPrompt,
 } from "./assistant.ts";
 export { type CheckResult, check, type Problem } from "./check.ts";
 export { type Clipboard, systemClipboard } from "./clipboard.ts";
@@ -65,6 +67,7 @@ export {
   fetchEspnSnapshot,
 } from "./espn/fetcher.ts";
 export { normalizeEspn } from "./espn/normalizer.ts";
+export { list } from "./evidence-pack.ts";
 export { fileTransport } from "./file-transport.ts";
 export { FORMAT, WorkspaceFileError } from "./front-matter.ts";
 export {

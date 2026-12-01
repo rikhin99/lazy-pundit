@@ -14,10 +14,12 @@ import { scriptedLlm } from "./support/llm.ts";
 import {
   committed,
   fearTheTurtle,
+  highScore,
   introOf,
   llmProsePath,
   preseasonDraft,
   withoutReminder,
+  writeLeagueFile,
   writeLore,
   writePersona,
 } from "./support/workspace.ts";
@@ -215,7 +217,7 @@ describe("draft --from", () => {
     await writeFile(path, before.replace(intro, ""));
 
     await expect(handIn(dir, file)).rejects.toThrow(
-      'line 1: week-08.md has no intro section; add a "## Intro {intro}" heading with a line under it, above the first team or group, then hand in again',
+      'line 1: week-08.md has no intro section; add a "## Intro {intro}" heading with a line under it, above the first team or group, then hand in again with --force',
     );
     const firstTeam = (await readFile(path, "utf8")).indexOf("\n## ") + 1;
     const without = await readFile(path, "utf8");
@@ -223,7 +225,7 @@ describe("draft --from", () => {
       path,
       `${without.slice(0, firstTeam)}## Intro {intro}\nTBD\n\n${without.slice(firstTeam)}`,
     );
-    await handIn(dir, file);
+    await handIn(dir, file, { force: true });
 
     expect(await readFile(path, "utf8")).toContain(
       "## Intro {intro}\nA quiet week but for [133.22]{ev=wk.high}.\n",
@@ -283,15 +285,205 @@ describe("draft --from", () => {
     );
   });
 
-  test("refuses a reply with a section that fails the gate, writing nothing", async () => {
+  test("writes the sections that pass, leaves a failing one as it was, and gives the retry prompt for it alone", async () => {
     const { dir, path, before, file } = await drafted(
-      `## {team=${HUSTLE}}\nThe Hustle are [12-0]{ev=record}.\n`,
+      `## {intro}\nA quiet week but for [133.22]{ev=wk.high}.\n\n## {team=${HUSTLE}}\nThe Hustle are [12-0]{ev=record}.\n`,
+    );
+    const { system, prompt } = await assistantPrompt(dir);
+
+    const result = await handIn(dir, file);
+
+    const text = await readFile(path, "utf8");
+    expect(result.sections).toEqual(["intro"]);
+    expect(text).toContain(
+      "## Intro {intro}\nA quiet week but for [133.22]{ev=wk.high}.\n",
+    );
+    const hustle = /## Hail Mary Hustle \{team=[^}]+\}\n[^\n]*\n/;
+    expect(text.match(hustle)?.[0]).toBe(before.match(hustle)?.[0]);
+    const prose = parseLlmProseFile(
+      "week-08.llm.md",
+      await readFile(llmProsePath(path), "utf8"),
+    );
+    expect(Object.keys(prose.prose.blurbs)).toEqual([]);
+    expect(result.retry?.what).toEqual(["Hail Mary Hustle's blurb"]);
+    // The retry is the prompt `prompt` prints, then the failing sections.
+    expect(result.retry?.system).toBe(system);
+    const retry = result.retry?.prompt ?? "";
+    expect(retry).toMatch(
+      /^League: Fear The Turtle, 2025 season, after week 8\.\n/,
+    );
+    expect(retry.startsWith(`${prompt}\n\n## Sections to rewrite\n`)).toBe(
+      true,
+    );
+    expect(retry).toContain(
+      `### Hail Mary Hustle (team id ${HUSTLE}), section {team=${HUSTLE}}\nYou wrote:\nThe Hustle are [12-0]{ev=record}.\nThe check found:\n- "12-0" (cites record): wrong, record is 1-7`,
+    );
+    expect(retry).not.toContain("section {intro}");
+  });
+
+  test("writes a reply's sections in place whatever their order in it", async () => {
+    const { dir, path, file } = await drafted(
+      `## {team=${HUSTLE}}\nThe Hustle, still hustling.\n\n## {intro}\nA quiet week but for [133.22]{ev=wk.high}.\n`,
+    );
+
+    await handIn(dir, file);
+
+    const text = await readFile(path, "utf8");
+    expect(text).toContain(
+      "## Intro {intro}\nA quiet week but for [133.22]{ev=wk.high}.\n",
+    );
+    expect(text).toContain(
+      `## Hail Mary Hustle {team=${HUSTLE}}\nThe Hustle, still hustling.\n`,
+    );
+  });
+
+  test("names the failing sections in draft order, whatever the reply's order", async () => {
+    const { dir, file } = await drafted(
+      `## {team=${HUSTLE}}\nThe Hustle are [12-0]{ev=record}.\n\n## {intro}\nA quiet week but for [999.99]{ev=wk.high}.\n`,
+    );
+
+    const result = await handIn(dir, file);
+
+    expect(result.sections).toEqual([]);
+    expect(result.retry?.what).toEqual([
+      "the week intro",
+      "Hail Mary Hustle's blurb",
+    ]);
+  });
+
+  test("hands in the rewritten section, now passing, with nothing left to rewrite", async () => {
+    const { dir, path, file } = await drafted(
+      `## {intro}\nA quiet week but for [133.22]{ev=wk.high}.\n\n## {team=${HUSTLE}}\nThe Hustle are [12-0]{ev=record}.\n`,
+    );
+    await handIn(dir, file);
+    await writeFile(file, `## {team=${HUSTLE}}\nThe Hustle, still hustling.\n`);
+
+    const result = await handIn(dir, file);
+
+    expect(result.sections).toEqual([HUSTLE]);
+    expect(result.retry).toBeUndefined();
+    expect(await readFile(path, "utf8")).toContain(
+      `{team=${HUSTLE}}\nThe Hustle, still hustling.\n`,
+    );
+  });
+
+  test("--keep writes a failing section's attempt with a gate failure for each fault", async () => {
+    const { dir, path, file } = await drafted(
+      `## {intro}\nA quiet week but for [133.22]{ev=wk.high}.\n\n## {team=${HUSTLE}}\nThe Hustle are [12-0]{ev=record}.\n`,
+    );
+
+    const result = await handIn(dir, file, { keep: true });
+
+    expect(result.sections).toEqual(["intro", HUSTLE]);
+    expect(result.retry).toBeUndefined();
+    expect(await readFile(path, "utf8")).toContain(
+      `{team=${HUSTLE}}\nThe Hustle are [12-0]{ev=record}.\n`,
+    );
+    const hustle = result.problems.filter((p) => p.team === HUSTLE);
+    expect(hustle.map((p) => [p.text, p.gate])).toEqual([["12-0", true]]);
+    expect(result.problems.filter((p) => p.team !== HUSTLE && p.gate)).toEqual(
+      [],
+    );
+  });
+
+  test("refuses a reply over a section the pundit edited, naming it and --force, writing nothing", async () => {
+    const { dir, path, file } = await drafted(
+      `## {intro}\nA quiet week but for [133.22]{ev=wk.high}.\n\n## {team=${HUSTLE}}\nThe Hustle, still hustling.\n`,
+    );
+    const edited = (await readFile(path, "utf8")).replace(
+      /(## Hail Mary Hustle \{team=[^}]+\}\n)/,
+      "$1My own words. ",
+    );
+    await writeFile(path, edited);
+
+    await expect(handIn(dir, file)).rejects.toThrow(
+      "The pundit has edited Hail Mary Hustle's blurb since the tool wrote it, so nothing was handed in. Hand it in again with --force to write over it.",
+    );
+    expect(await readFile(path, "utf8")).toBe(edited);
+    await expect(access(llmProsePath(path))).rejects.toThrow();
+  });
+
+  test("names every edited section in one refusal", async () => {
+    const { dir, path, file } = await drafted(
+      `## {intro}\nA quiet week but for [133.22]{ev=wk.high}.\n\n## {team=${HUSTLE}}\nThe Hustle, still hustling.\n`,
+    );
+    await writeFile(
+      path,
+      (await readFile(path, "utf8"))
+        .replace(/(## Hail Mary Hustle \{team=[^}]+\}\n)/, "$1My own words. ")
+        .replace("## Intro {intro}\n", "## Intro {intro}\nMine too. "),
     );
 
     await expect(handIn(dir, file)).rejects.toThrow(
-      `1 section failed the LLM gate, so nothing was written:\nHail Mary Hustle's blurb: `,
+      "The pundit has edited the week intro and Hail Mary Hustle's blurb since the tool wrote them, so nothing was handed in. Hand them in again with --force to write over them.",
     );
-    expect(await readFile(path, "utf8")).toBe(before);
+  });
+
+  test("--force writes over a section the pundit edited", async () => {
+    const { dir, path, file } = await drafted(
+      `## {team=${HUSTLE}}\nThe Hustle, still hustling.\n`,
+    );
+    await writeFile(
+      path,
+      (await readFile(path, "utf8")).replace(
+        /(## Hail Mary Hustle \{team=[^}]+\}\n)/,
+        "$1My own words. ",
+      ),
+    );
+
+    await handIn(dir, file, { force: true });
+
+    expect(await readFile(path, "utf8")).toContain(
+      `{team=${HUSTLE}}\nThe Hustle, still hustling.\n`,
+    );
+  });
+
+  test("replaces a provider's best attempt the check has since auto-tagged without --force", async () => {
+    const ws = await fearTheTurtle(8);
+    const attempt = `## {team=${HUSTLE}}\nThe Hustle sit at 1-7.`;
+    const full = (await week8Reply()).replace(
+      new RegExp(`## \\{team=${HUSTLE}\\}\\n[^\\n]*`),
+      attempt,
+    );
+    ws.deps.llm = scriptedLlm(full, attempt);
+    ws.deps.env.anthropicApiKey = "sk-ant-api03-test-key";
+    const { path } = await draft(ws.dir, ws.deps);
+    expect(await readFile(path, "utf8")).toContain("sit at [1-7]{ev=record}");
+    const file = join(ws.dir, "reply.md");
+    await writeFile(file, `## {team=${HUSTLE}}\nThe Hustle, still hustling.\n`);
+
+    await handIn(ws.dir, file);
+
+    expect(await readFile(path, "utf8")).toContain(
+      `{team=${HUSTLE}}\nThe Hustle, still hustling.\n`,
+    );
+  });
+
+  test("replaces a stat line drafted before stakes were added without --force", async () => {
+    const { dir, path, file } = await drafted(
+      "## {team=sleeper:1}\nThe Bus rolls on.\n",
+    );
+    await writeLeagueFile(dir, `house-rules:\n${highScore()}`);
+
+    await handIn(dir, file);
+
+    expect(await readFile(path, "utf8")).toContain(
+      "{team=sleeper:1}\nThe Bus rolls on.\n",
+    );
+  });
+
+  test("replaces a section an earlier hand-in wrote without --force", async () => {
+    const { dir, path, file } = await drafted(
+      `## {team=${HUSTLE}}\nThe Hustle [lost to]{ev=w8.result} [Tank Brigade]{ev=w8.opponent} again.\n`,
+    );
+    await handIn(dir, file);
+    await writeFile(file, `## {team=${HUSTLE}}\nThe Hustle, still hustling.\n`);
+
+    await handIn(dir, file);
+
+    expect(await readFile(path, "utf8")).toContain(
+      `{team=${HUSTLE}}\nThe Hustle, still hustling.\n`,
+    );
   });
 
   test("an LLM prose file whose assistant list names no section is refused, naming the file", () => {

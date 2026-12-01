@@ -306,6 +306,58 @@ test("draft --from writes a passing reply and exits 0; a reply that doesn't pars
   );
 });
 
+test("draft --from with a failing section prints the retry prompt and fails; --keep writes it and exits 0", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  const { path } = await draft(dir, deps);
+  const before = await readFile(path, "utf8");
+  await writeFile(
+    join(dir, "reply.md"),
+    "## {team=sleeper:9}\nThe Hustle are [12-0]{ev=record}.\n",
+  );
+
+  const failed = await cli(dir, ["draft", "--from", "reply.md"]);
+  const afterFailed = await readFile(path, "utf8");
+  const kept = await cli(dir, ["draft", "--from", "reply.md", "--keep"]);
+
+  expect(failed.code).toBe(1);
+  expect(failed.stderr.trim()).toBe(
+    "✗ 1 section failed the LLM gate, so it wasn't written: Hail Mary Hustle's blurb. Hand in the sections the prompt above asks for; after two retries, hand them in with --keep to write each one's best attempt.",
+  );
+  expect(failed.stdout).not.toContain("Handed in");
+  expect(failed.stdout).toContain(
+    "## Sections to rewrite\nYour draft's other sections passed the check.",
+  );
+  expect(failed.stdout).toContain(
+    '### Hail Mary Hustle (team id sleeper:9), section {team=sleeper:9}\nYou wrote:\nThe Hustle are [12-0]{ev=record}.\nThe check found:\n- "12-0" (cites record): wrong, record is 1-7',
+  );
+  expect(afterFailed).toBe(before);
+  expect(kept.code).toBe(0);
+  expect(kept.stdout).toContain(
+    '✗ line 58 Hail Mary Hustle: "12-0" wrong, gate failure: record is 1-7\n',
+  );
+  expect(kept.stdout.split("\n")[0]).toBe(
+    `Handed in 1 section to ${relative(dir, path)}.`,
+  );
+  expect(await readFile(path, "utf8")).toContain(
+    "{team=sleeper:9}\nThe Hustle are [12-0]{ev=record}.\n",
+  );
+});
+
+test("draft --keep or --force without --from is refused", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  await draft(dir, deps);
+
+  const keep = await cli(dir, ["draft", "--keep"]);
+  const force = await cli(dir, ["draft", "--force"]);
+
+  for (const run of [keep, force]) {
+    expect(run.code).toBe(1);
+    expect(run.stderr.trim()).toBe(
+      "--keep and --force are for handing in an assistant's reply, so they go with --from <file>.",
+    );
+  }
+});
+
 test("draft --from with --include-in-progress is refused, writing nothing", async () => {
   const { dir, deps } = await fearTheTurtle(8);
   const { path } = await draft(dir, deps);

@@ -1,16 +1,23 @@
 import { readFile } from "node:fs/promises";
-import { type CheckedDraft, checkDraft, type Problem } from "./check.ts";
+import {
+  type CheckedDraft,
+  checkDraft,
+  type Problem,
+  withGateFailures,
+} from "./check.ts";
 import type { DraftContext } from "./draft-context.ts";
+import { draftData } from "./draft-data.ts";
+import { list } from "./evidence-pack.ts";
 import { gate, type SectionKey } from "./llm-gate.ts";
 import { refuseLocal, validatorNames } from "./lore.ts";
 import { personaFromRecord } from "./persona.ts";
 import {
-  complaints,
   FIRST_DRAFT_SYSTEM,
   firstDraftPrompt,
+  rewritePrompt,
   SECTION,
 } from "./prompt.ts";
-import type { TeamEntry } from "./ranking-file.ts";
+import type { DraftProse, TeamEntry } from "./ranking-file.ts";
 import {
   type CheckedContext,
   checkedContext,
@@ -20,6 +27,7 @@ import {
   teamTarget,
   withSection,
 } from "./revise.ts";
+import { stripTags } from "./validator.ts";
 import { writeWorkspaceFile } from "./workspace-files.ts";
 
 /** What an assistant can't be given or hand in, refused before anything is printed or written. */
@@ -51,26 +59,47 @@ export async function assistantPrompt(
   return { system: FIRST_DRAFT_SYSTEM, prompt: firstDraftPrompt(ctx) };
 }
 
+export interface HandInOptions extends AssistantOptions {
+  /** Write each section that fails the LLM gate anyway, as its best attempt. */
+  keep?: boolean;
+  /** Write over sections the pundit has edited since the tool wrote them. */
+  force?: boolean;
+}
+
 export interface HandInResult {
   /** The draft written. */
   path: string;
-  /** The sections handed in, each written into the draft. */
+  /** The sections written into the draft. */
   sections: SectionKey[];
   /** The draft's problems list after the hand-in, hard first. */
   problems: Problem[];
+  /** The sections left unwritten for failing the LLM gate: none with `keep`. */
+  retry: RetryPrompt | undefined;
+}
+
+/**
+ * The retry prompt for the sections of a hand-in that failed the LLM gate,
+ * asking for them alone, and what each of them is, in draft order.
+ */
+export interface RetryPrompt extends AssistantPrompt {
+  what: string[];
 }
 
 /**
  * Writes an assistant's reply, in the first-draft reply format, into the
  * latest draft: each section through the LLM gate against lore as it is
  * now, then into the draft with its tags, and into the LLM prose file as the
- * assistant's. A section the reply doesn't name stays as it was. No LLM
- * provider is called, so nothing is spent and no LLM transcript is written.
+ * assistant's. A section that fails the gate isn't written: the result has
+ * the retry prompt for it, unless `keep` writes it with a gate failure on
+ * each fault. A section the reply doesn't name stays as it was. A section the
+ * pundit has edited since the tool wrote it refuses the whole hand-in, unless
+ * `force`. No LLM provider is called, so nothing is spent and no LLM
+ * transcript is written.
  */
 export async function handIn(
   workspaceDir: string,
   file: string,
-  opts: AssistantOptions = {},
+  opts: HandInOptions = {},
 ): Promise<HandInResult> {
   const { checked, ctx, names } = await assistantContext(workspaceDir, opts);
   const text = await readFile(file, "utf8").catch(
@@ -86,23 +115,34 @@ export async function handIn(
       `${file} can't be handed in, so nothing was written:\n${read.faults.join("\n")}`,
     );
   }
-  const failed = read.sections.flatMap((s) => {
-    const faults = gate(ctx, names, s.key, s.text);
-    return faults ? [`${s.target.what}: ${complaints(faults).join(" ")}`] : [];
-  });
-  // Until a hand-in can write the sections that pass beside the rest.
-  if (failed.length > 0) {
-    throw new AssistantRefusal(
-      `${failed.length} section${failed.length === 1 ? "" : "s"} failed the LLM gate, so nothing was written:\n${failed.join("\n")}`,
-    );
-  }
   const prose = await llmProseFile(checked);
-  // From the end of the file back, so each target's place still holds.
-  const targets = [...read.sections].sort(
-    (a, b) => b.target.start - a.target.start,
+  const sections = [...read.sections].sort(
+    (a, b) => a.target.start - b.target.start,
   );
+  if (!opts.force) refuseEdited(checked, prose.prose, sections);
+  const gated = sections.map((s) => ({
+    ...s,
+    faults: gate(ctx, names, s.key, s.text),
+  }));
+  const failed = gated.flatMap((s) => (s.faults ? [s.faults] : []));
+  const toWrite = opts.keep ? gated : gated.filter((s) => !s.faults);
+  const retry =
+    failed.length > 0 && !opts.keep
+      ? {
+          system: FIRST_DRAFT_SYSTEM,
+          prompt: rewritePrompt(ctx, failed),
+          what: gated.filter((s) => s.faults).map((s) => s.target.what),
+        }
+      : undefined;
+  if (toWrite.length === 0) {
+    const { problems } = await checkDraft(workspaceDir);
+    return { path: checked.path, sections: [], problems, retry };
+  }
+  // From the end of the file back, so each target's place still holds.
   let drafted = checked.text;
-  for (const s of targets) drafted = withSection(drafted, s.target, s.text);
+  for (const s of [...toWrite].reverse()) {
+    drafted = withSection(drafted, s.target, s.text);
+  }
   const unwritten = (path: string) => (err: Error) => {
     throw new AssistantRefusal(
       `Couldn't write ${path}, so nothing was handed in: ${err.message}`,
@@ -112,7 +152,7 @@ export async function handIn(
   // neither holds a hand-in the other doesn't.
   await prose
     .write(
-      read.sections.map((s) => [s.key, s.text]),
+      toWrite.map((s) => [s.key, s.text]),
       "assistant",
     )
     .catch(unwritten(prose.path));
@@ -120,12 +160,54 @@ export async function handIn(
     await prose.restore();
     unwritten(checked.path)(err);
   });
-  const { problems } = await checkDraft(workspaceDir);
+  const written = await checkDraft(workspaceDir);
   return {
     path: checked.path,
-    sections: read.sections.map((s) => s.key),
-    problems,
+    sections: toWrite.map((s) => s.key),
+    problems: opts.keep ? withGateFailures(written, failed) : written.problems,
+    retry,
   };
+}
+
+/**
+ * Refuses the hand-in when a section it names, in draft order, has changed
+ * since the tool last wrote it, tags aside: the LLM prose file's text for
+ * this draft, or else the stat line `draft` writes. The draft doesn't record
+ * the stakes it was made with, so a stat line made with today's stakes or
+ * with none counts, as stakes added after the draft are no edit.
+ */
+function refuseEdited(
+  checked: CheckedDraft,
+  prose: DraftProse,
+  sections: HandedSection[],
+): void {
+  const { league, week, stakes, ranking } = checked;
+  const inProgress = ranking.meta.in_progress_week;
+  const builds = [
+    draftData(league, week, stakes, inProgress),
+    draftData(league, week, undefined, inProgress),
+  ];
+  const plain = (text: string) => stripTags(text).trim();
+  const edited = sections
+    .filter((s) => {
+      const wrote =
+        s.key === "intro" ? prose.intro || undefined : prose.blurbs[s.key];
+      const tool =
+        wrote !== undefined
+          ? [wrote]
+          : builds.map((data) =>
+              s.key === "intro"
+                ? data.intro
+                : (data.teams[s.key]?.statLine ?? ""),
+            );
+      return !tool.some((t) => plain(t) === plain(s.target.text));
+    })
+    .map((s) => s.target.what);
+  if (edited.length === 0) return;
+  const one = edited.length === 1;
+  throw new AssistantRefusal(
+    `The pundit has edited ${list(edited)} since the tool wrote ${one ? "it" : "them"}, so nothing was handed in. Hand ${one ? "it" : "them"} in again with --force to write over ${one ? "it" : "them"}.`,
+  );
 }
 
 /** A section of a hand-in, with where the draft has it. */
@@ -187,7 +269,7 @@ function readHandIn(
     } else if (key === "intro" && !introTarget(checked)) {
       fault(
         line,
-        `${file} has no intro section; add a "## Intro {intro}" heading with a line under it, above the first team or group, then hand in again`,
+        `${file} has no intro section; add a "## Intro {intro}" heading with a line under it, above the first team or group, then hand in again with --force`,
       );
     } else if (key !== "intro" && !teams.has(key)) {
       fault(line, `no team ${key} in ${file}`);

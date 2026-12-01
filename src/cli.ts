@@ -65,6 +65,7 @@ import {
   LORE_CLOSING,
   LORE_NOTICE,
   type LoreAnswers,
+  list,
   type ManagerHandle,
   METHOD_CHOICES,
   nicknamesOf,
@@ -287,14 +288,31 @@ program
     "--from <file>",
     "Hand in an assistant's reply to lazy-pundit prompt: write each section into the latest draft, through the same checks as the LLM's, without fetching.",
   )
+  .option(
+    "--keep",
+    "With --from: write each section that fails the LLM gate anyway, as its best attempt, with a gate failure on each fault.",
+  )
+  .option(
+    "--force",
+    "With --from: write over sections the pundit has edited since the tool wrote them.",
+  )
   .option("--all", ALL_HELP)
   .action(
     async (opts: {
       includeInProgress?: boolean;
       from?: string;
+      keep?: boolean;
+      force?: boolean;
       all?: boolean;
     }) => {
       const deps = systemDeps();
+      if ((opts.keep || opts.force) && opts.from === undefined) {
+        console.error(
+          "--keep and --force are for handing in an assistant's reply, so they go with --from <file>.",
+        );
+        process.exitCode = 1;
+        return;
+      }
       if (opts.all && opts.from !== undefined) {
         console.error(
           "--from hands one assistant's reply in to one league's draft, so it can't go with --all.",
@@ -312,12 +330,25 @@ program
         }
         const handed = await handIn(await workspace(deps), opts.from, {
           onWarnings: printWarnings,
+          keep: opts.keep === true,
+          force: opts.force === true,
         });
         const n = handed.sections.length;
-        console.log(
-          `Handed in ${n} section${n === 1 ? "" : "s"} to ${shown(handed.path)}.`,
-        );
+        if (n > 0) {
+          console.log(
+            `Handed in ${n} section${n === 1 ? "" : "s"} to ${shown(handed.path)}.`,
+          );
+        }
         report(handed.problems);
+        const { retry } = handed;
+        if (retry) {
+          const failed = retry.what.length;
+          console.log(`\n${retry.system}\n\n${retry.prompt}`);
+          console.error(
+            `${MARKS.fail} ${failed} section${failed === 1 ? "" : "s"} failed the LLM gate, so ${failed === 1 ? "it wasn't" : "they weren't"} written: ${list(retry.what)}. Hand in the sections the prompt above asks for; after two retries, hand them in with --keep to write each one's best attempt.`,
+          );
+          process.exitCode = 1;
+        }
         return;
       }
       await oneOrAll(opts.all, deps, async (dir) => {
