@@ -531,6 +531,9 @@ _Avoid_: Warning (for a soft problem alone)
 The one question publishing asks when the draft has hard problems: Publish anyway or Back to editing, with Back to editing the answer whenever nobody says otherwise. A draft with no hard problems publishes without it. It never rejects a ranking outright.
 _Avoid_: Override, force publish
 
+**Held league**:
+A league `publish --all` leaves out because publishing it would ask first: it has hard problems, or its draft's persona newly relaxes the family league. `--all` never publishes it, even with `--yes`; publishing it alone asks as usual.
+
 **Preseason note**:
 What publishing a week-0 draft prints before anything is asked or written: the no-starting-order flag, and the teams with no blurb. It's a note, never a question, so a preseason ranking asks nothing a later week wouldn't.
 

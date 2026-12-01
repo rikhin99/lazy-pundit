@@ -103,34 +103,17 @@ export async function publish(
   deps: Deps,
   opts: PublishOptions = {},
 ): Promise<PublishResult> {
-  const checked = await checkDraft(workspaceDir);
-  const { week, problems, dir, stem } = checked;
-  const name = `${stem}.published.md`;
-  const publishedPath = join(dir, name);
-  const ownCopy = await lastEdition(publishedPath, name);
-  const warnings = [
-    ...checked.warnings,
-    ...(await freshDataWarnings(workspaceDir, checked, deps)),
-    ...(ownCopy?.warnings ?? []),
-  ];
+  const prepared = await preparePublish(workspaceDir, deps);
+  const { week, problems, hard, warnings, preseasonNote } = prepared;
   opts.onWarnings?.(warnings);
-  const preseasonNote = preseasonNoteOf(checked);
   if (preseasonNote) opts.onPreseasonNote?.(preseasonNote);
 
-  const hard = problems.filter((p) => p.severity === "hard");
   if (hard.length > 0 && !opts.yes && !(await opts.confirm?.(hard))) {
     return { published: false, stoppedBy: "hard", week, problems, warnings };
   }
-  const { persona } = checked.ranking.meta;
-  if (persona.family_league_relaxed && !opts.yes) {
-    // This week's own frozen copy counts, so a republish isn't asked again,
-    // unless it can't be read: then the persona counts as changed.
-    const last = ownCopy
-      ? ownCopy.meta
-      : (await lastPublished(dir, week))?.ranking.meta;
-    const unchanged =
-      last !== undefined && isDeepStrictEqual(last.persona, persona);
-    if (!unchanged && !(await opts.confirmRelaxed?.(persona))) {
+  if (!opts.yes) {
+    const persona = await relaxedPersona(prepared);
+    if (persona && !(await opts.confirmRelaxed?.(persona))) {
       return {
         published: false,
         stoppedBy: "relaxed",
@@ -140,7 +123,101 @@ export async function publish(
       };
     }
   }
+  return writePublished(prepared, deps, {
+    showPath: opts.showPath ?? ((path) => relative(workspaceDir, path)),
+  });
+}
 
+/**
+ * The latest draft checked for publishing, with what publishing it says
+ * before anything is asked. Nothing is written yet but the draft's auto-tags.
+ */
+export interface PreparedPublish {
+  checked: CheckedDraft;
+  week: number;
+  /** The problems it would be published with, hard first. */
+  problems: Problem[];
+  /** Its hard problems, which the publish confirm asks about. */
+  hard: Problem[];
+  /** The data-changed warning, or a note that the fetch failed. */
+  warnings: string[];
+  /** The preseason note, on a week-0 draft. */
+  preseasonNote?: string;
+  /** The week's own frozen copy, before this publish. */
+  ownCopy: LastEdition | undefined;
+}
+
+/**
+ * Checks the latest draft, as `publish` does first, and diffs fresh data
+ * against its snapshot, warning without re-snapshotting.
+ */
+export async function preparePublish(
+  workspaceDir: string,
+  deps: Deps,
+): Promise<PreparedPublish> {
+  const checked = await checkDraft(workspaceDir);
+  const name = `${checked.stem}.published.md`;
+  const ownCopy = await lastEdition(join(checked.dir, name), name);
+  const warnings = [
+    ...checked.warnings,
+    ...(await freshDataWarnings(workspaceDir, checked, deps)),
+    ...(ownCopy?.warnings ?? []),
+  ];
+  const preseasonNote = preseasonNoteOf(checked);
+  return {
+    checked,
+    week: checked.week,
+    problems: checked.problems,
+    hard: checked.problems.filter((p) => p.severity === "hard"),
+    warnings,
+    ownCopy,
+    ...(preseasonNote && { preseasonNote }),
+  };
+}
+
+/**
+ * The draft's persona when it relaxes the family league and differs from the
+ * persona of the last ranking published (or none was), which publishing asks
+ * about first.
+ */
+export async function relaxedPersona({
+  checked,
+  ownCopy,
+}: PreparedPublish): Promise<PersonaRecord | undefined> {
+  const { persona } = checked.ranking.meta;
+  if (!persona.family_league_relaxed) return undefined;
+  // This week's own frozen copy counts, so a republish isn't asked again,
+  // unless it can't be read: then the persona counts as changed.
+  const last = ownCopy
+    ? ownCopy.meta
+    : (await lastPublished(checked.dir, checked.week))?.ranking.meta;
+  const unchanged =
+    last !== undefined && isDeepStrictEqual(last.persona, persona);
+  return unchanged ? undefined : persona;
+}
+
+/**
+ * Freezes a prepared draft, writes its plain text and style pages, and copies
+ * the text to the clipboard unless `copy` is false. Nothing is asked.
+ */
+export async function writePublished(
+  {
+    checked,
+    ownCopy,
+    week,
+    problems,
+    warnings,
+    preseasonNote,
+  }: PreparedPublish,
+  deps: Deps,
+  {
+    showPath: shown,
+    copy = true,
+  }: { showPath: (path: string) => string; copy?: boolean },
+): Promise<Extract<PublishResult, { published: true }>> {
+  const { dir, stem } = checked;
+  const name = `${stem}.published.md`;
+  const publishedPath = join(dir, name);
   // The frozen copy is the checked draft with its edition, so the draft's
   // parse and order evidence render it. Every output is rendered before the
   // first write, so a rendering failure leaves nothing half-published.
@@ -152,8 +229,6 @@ export async function publish(
   );
   const pages = stylePages(stem, checked);
   const record = publishRecord(ownCopy, checked, deps.clock.now());
-  const shown =
-    opts.showPath ?? ((path: string) => relative(workspaceDir, path));
   try {
     await writeWorkspaceFile(
       publishedPath,
@@ -184,10 +259,12 @@ export async function publish(
       what: "its text",
       path: shown(textPath),
       cause,
-      notDone: "The text wasn't copied, and no style page was written.",
+      notDone: copy
+        ? "The text wasn't copied, and no style page was written."
+        : "No style page was written.",
     });
   }
-  const copied = await deps.clipboard.write(text);
+  const copied = copy && (await deps.clipboard.write(text));
   // The text is in hand by now, so a page that can't be written doesn't
   // cost it.
   const written: { style: string; path: string }[] = [];
@@ -196,9 +273,11 @@ export async function publish(
     try {
       await writeOutput(path, html);
     } catch (cause) {
-      const clipboard = copied
-        ? " and copied it to the clipboard"
-        : " (no clipboard found; paste from the .txt file)";
+      const clipboard = !copy
+        ? ""
+        : copied
+          ? " and copied it to the clipboard"
+          : " (no clipboard found; paste from the .txt file)";
       const pagesDone = written.map(
         (w) => ` and the ${w.style} page to ${shown(w.path)}`,
       );

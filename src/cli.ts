@@ -88,6 +88,7 @@ import {
   proposedHandles,
   proposedNicknames,
   publish,
+  publishAll,
   punditNameProblem,
   type RerunStep,
   type RevisionChange,
@@ -163,13 +164,7 @@ async function oneOrAll(
   { headings = true } = {},
 ): Promise<void> {
   if (!all) return run(await workspace(deps));
-  if (program.opts().league !== undefined) {
-    console.error(
-      "--all and --league each choose the leagues to act on, so use one or the other.",
-    );
-    process.exitCode = 1;
-    return;
-  }
+  if (refusedWithLeague()) return;
   const { log, error } = console;
   let blocks = 0;
   let open: string | undefined;
@@ -211,6 +206,16 @@ async function oneOrAll(
     },
   );
   if (outcomes.some((o) => o.outcome === "failed")) process.exitCode = 1;
+}
+
+/** Refuses `--all` given with `--league`, saying so: true when refused. */
+function refusedWithLeague(): boolean {
+  if (program.opts().league === undefined) return false;
+  console.error(
+    "--all and --league each choose the leagues to act on, so use one or the other.",
+  );
+  process.exitCode = 1;
+  return true;
 }
 
 const ALL_HELP =
@@ -570,9 +575,14 @@ program
   .description("Check and freeze the latest draft and write the plain text.")
   .option(
     "-y, --yes",
-    "publish even with hard problems or a relaxed family-league persona, without asking",
+    "publish even with hard problems or a relaxed family-league persona, without asking; with --all, publish the leagues under Will publish without asking (held leagues stay held)",
   )
-  .action(async (opts) => {
+  .option(
+    "--all",
+    "Publish every league config.yaml lists whose latest draft isn't published or changed since, after one question; a league that would ask first is held back. The clipboard is left alone.",
+  )
+  .action(async (opts: { yes?: boolean; all?: boolean }) => {
+    if (opts.all) return publishEveryLeague(opts.yes ?? false);
     let asked = false;
     const deps = systemDeps();
     const result = await publish(await workspace(deps), deps, {
@@ -614,6 +624,82 @@ program
         : "No clipboard found; paste from the .txt file.",
     );
   });
+
+/**
+ * `publish --all`: one line per league, the leagues it will publish, one
+ * y/N (or `--yes`, which a run with no terminal needs), then each published
+ * league's files. A held league, an answer other than yes or a failed league
+ * makes the exit non-zero.
+ */
+async function publishEveryLeague(yes: boolean): Promise<void> {
+  if (refusedWithLeague()) return;
+  const deps = systemDeps();
+  const terminal = process.stdin.isTTY && process.stdout.isTTY;
+  let failed = false;
+  let publishing = false;
+  const result = await publishAll(deps, {
+    yes,
+    ...(terminal && {
+      confirm: (slugs: string[]) =>
+        ask(
+          `Publish ${slugs.length} league${slugs.length === 1 ? "" : "s"}? [y/N] `,
+          /^y(es)?$/i,
+        ),
+    }),
+    onPlanned: (league) => {
+      if (league.outcome === "failed") {
+        failed = true;
+        console.error(`${MARKS.fail} ${league.slug}: ${league.reason}`);
+        return;
+      }
+      console.log(league.line);
+      if (league.outcome === "skipped") return;
+      for (const note of league.notes) {
+        console.log(note.replace(/^/gm, "  "));
+      }
+    },
+    onSelected: (slugs) => {
+      console.log("");
+      console.log(
+        slugs.length > 0
+          ? `Will publish: ${slugs.join(", ")}`
+          : "Nothing to publish.",
+      );
+    },
+    onPublished: (outcome) => {
+      // A blank line between the question and the first league published.
+      if (!publishing) console.log("");
+      publishing = true;
+      if (outcome.outcome !== "done") {
+        failed = true;
+        console.error(`${MARKS.fail} ${outcome.slug}: ${outcome.reason}`);
+        return;
+      }
+      const { week, textPath, stylePaths } = outcome.result;
+      console.log(`Published ${outcome.slug} week ${week}:`);
+      for (const path of [textPath, ...stylePaths]) {
+        console.log(`  ${shown(path)}`);
+      }
+    },
+    showPath: shown,
+  });
+  if (result.answer === "no one to ask") {
+    console.error(
+      "No terminal to ask in, so nothing was published. Add --yes to publish the leagues under Will publish.",
+    );
+  } else if (result.answer === "no") {
+    console.log("Nothing was published.");
+  }
+  if (result.published.some((o) => o.outcome === "done")) {
+    console.log(
+      "Open a style page in a browser to screenshot it for the league chat.",
+    );
+  }
+  const held = result.leagues.some((l) => l.outcome === "held");
+  const unanswered =
+    result.answer === "no" || result.answer === "no one to ask";
+  if (failed || held || unanswered) process.exitCode = 1;
+}
 
 program
   .command("transcripts")

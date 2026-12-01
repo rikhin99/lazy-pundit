@@ -1,8 +1,9 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { listWorkspace } from "../../src/config.ts";
 import {
   type Clipboard,
   type Clock,
@@ -91,6 +92,32 @@ seasons:
   const clipboard = recordingClipboard();
   const deps: Deps = { ...(await operator()), clipboard };
   return { dir, deps: atWeek(deps, week), clipboard };
+}
+
+/**
+ * One operator with Fear The Turtle at week 8 listed under each slug in
+ * `slugs`, in that order, each in its own folder replaying the same league,
+ * with a recording clipboard. `at(slug)` is a league's folder.
+ */
+export async function listedLeagues(...slugs: string[]) {
+  const { dir, deps, clipboard } = await fearTheTurtle(8);
+  const dirs: Record<string, string> = {};
+  for (const slug of slugs) {
+    const own = await mkdtemp(join(tmpdir(), `lazy-pundit-${slug}-`));
+    await writeFile(
+      join(own, "workspace.md"),
+      await readFile(join(dir, "workspace.md")),
+    );
+    dirs[slug] = own;
+    await listWorkspace(deps, { name: "rikhin", slug, dir: own });
+  }
+  const at = (slug: string) => dirs[slug] as string;
+  return { deps, clipboard, dirs, at };
+}
+
+/** Whether week 8 of the workspace at `dir` has a frozen copy. */
+export function week8Frozen(dir: string): boolean {
+  return existsSync(join(rankingsDir(dir), "week-08.published.md"));
 }
 
 /** Writes the Fear The Turtle pundit's settings file with `lines` of front matter. */

@@ -186,6 +186,13 @@ export {
   publish,
 } from "./publish.ts";
 export {
+  type PlannedLeague,
+  type PublishAllOptions,
+  type PublishAllResult,
+  type PublishedLeague,
+  publishAll,
+} from "./publish-all.ts";
+export {
   DEFAULT_SETTINGS,
   loadPunditSettings,
   methodForWeek,

@@ -1,5 +1,4 @@
-import { cp, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { dropWorkspaces, listWorkspace } from "../src/config.ts";
@@ -11,23 +10,7 @@ import {
   refresh,
   status,
 } from "../src/index.ts";
-import { fearTheTurtle, operator } from "./support/workspace.ts";
-
-/**
- * One operator with Fear The Turtle at week 8 listed under each slug in
- * `slugs`, in that order, each in its own folder replaying the same league.
- */
-async function listedLeagues(...slugs: string[]) {
-  const { dir, deps } = await fearTheTurtle(8);
-  const dirs: Record<string, string> = {};
-  for (const slug of slugs) {
-    const own = await mkdtemp(join(tmpdir(), `lazy-pundit-${slug}-`));
-    await cp(join(dir, "workspace.md"), join(own, "workspace.md"));
-    dirs[slug] = own;
-    await listWorkspace(deps, { name: "rikhin", slug, dir: own });
-  }
-  return { deps, dirs };
-}
+import { fearTheTurtle, listedLeagues, operator } from "./support/workspace.ts";
 
 describe("eachLeague", () => {
   test("runs every listed league in listed order", async () => {

@@ -38,19 +38,27 @@ export async function eachLeague<T>(
   }
   const outcomes: LeagueOutcome<T>[] = [];
   for (const [slug, dir] of listed) {
-    const league = { slug, dir };
-    let outcome: LeagueOutcome<T>;
-    try {
-      outcome = { ...league, outcome: "done", result: await run(league) };
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      outcome =
-        err instanceof DraftExistsError
-          ? { ...league, outcome: "skipped", reason }
-          : { ...league, outcome: "failed", reason };
-    }
+    const outcome = await isolated({ slug, dir }, run);
     outcomes.push(outcome);
     onOutcome(outcome);
   }
   return outcomes;
+}
+
+/**
+ * Runs `run` on one league: any error it throws is that league's outcome, a
+ * `DraftExistsError` skipped and any other failed, with its message.
+ */
+export async function isolated<T>(
+  league: ListedLeague,
+  run: (league: ListedLeague) => Promise<T>,
+): Promise<LeagueOutcome<T>> {
+  try {
+    return { ...league, outcome: "done", result: await run(league) };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return err instanceof DraftExistsError
+      ? { ...league, outcome: "skipped", reason }
+      : { ...league, outcome: "failed", reason };
+  }
 }

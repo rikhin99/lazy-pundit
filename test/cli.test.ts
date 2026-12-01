@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -24,6 +25,7 @@ import {
   rankingsDir,
   statCorrection,
   WEEKS,
+  week8Frozen,
   withFrontMatter,
   writeSettings,
 } from "./support/workspace.ts";
@@ -502,6 +504,7 @@ test("--all with --league is refused before any league runs", async () => {
   for (const args of [
     ["--league", "fear-the-turtle", "draft", "--all"],
     ["check", "--all", "--league", "fear-the-turtle"],
+    ["--league", "fear-the-turtle", "publish", "--all", "--yes"],
   ]) {
     const result = await cli(home, args, "", home);
 
@@ -580,6 +583,140 @@ async function withWrongClaim() {
   await writeFile(path, text.replace(GUS, `${GUS}They won by 50 this week.\n`));
   return { dir, txt: join(rankingsDir(dir), "week-08.txt") };
 }
+
+/**
+ * Three listed leagues for `publish --all`: a clean unpublished draft, one
+ * published and unchanged, and one with a wrong claim.
+ */
+async function threeToPublish() {
+  const clean = await fearTheTurtle(8);
+  await draft(clean.dir, clean.deps);
+  const done = await fearTheTurtle(8);
+  await draft(done.dir, done.deps);
+  await publish(done.dir, done.deps);
+  const wrong = await withWrongClaim();
+  const home = await homeListing({
+    clean: clean.dir,
+    done: done.dir,
+    wrong: wrong.dir,
+  });
+  return { home, clean: clean.dir, wrong: wrong.dir, frozen: week8Frozen };
+}
+
+/**
+ * The CLI's environment with the clipboard on and a `pbcopy` first on the
+ * PATH that writes what it's given to `copied`, the file it names.
+ */
+async function fakeClipboard(): Promise<{
+  env: NodeJS.ProcessEnv;
+  copied: string;
+}> {
+  const bin = await mkdtemp(join(tmpdir(), "lazy-pundit-bin-"));
+  const copied = join(bin, "copied.txt");
+  await writeFile(join(bin, "pbcopy"), `#!/bin/sh\ncat > '${copied}'\n`, {
+    mode: 0o755,
+  });
+  return {
+    env: {
+      LAZY_PUNDIT_CLIPBOARD: undefined,
+      PATH: `${bin}:${process.env.PATH}`,
+    },
+    copied,
+  };
+}
+
+const PUBLISH_ALL_SUMMARY =
+  "clean · week 8 · 0 hard, 1 soft · not published\n" +
+  "done: skipped, already published and unchanged\n" +
+  "wrong · week 8 · 1 hard, 1 soft · not published\n" +
+  "  held: fix it or publish it alone\n" +
+  "\n" +
+  "Will publish: clean\n";
+
+test("publish --all with no terminal lists its leagues, publishes nothing without --yes, and fails", async () => {
+  const { home, clean, frozen } = await threeToPublish();
+
+  const result = await cli(home, ["publish", "--all"], "", home);
+
+  expect(result).toEqual({
+    code: 1,
+    stdout: PUBLISH_ALL_SUMMARY,
+    stderr:
+      "No terminal to ask in, so nothing was published. Add --yes to publish the leagues under Will publish.\n",
+  });
+  expect(frozen(clean)).toBe(false);
+});
+
+test("publish --all --yes publishes the clean league, holds the wrong one, leaves the clipboard alone and lists each published league's files", async () => {
+  const { home, clean, wrong, frozen } = await threeToPublish();
+  // The CLI's current folder is the home's real path, as macOS's /tmp isn't.
+  const cwd = await realpath(home);
+  const shown = (file: string) =>
+    `  ${relative(cwd, join(rankingsDir(clean), file))}\n`;
+  const clipboard = await fakeClipboard();
+
+  const { code, stdout, stderr } = await cli(
+    home,
+    ["publish", "--all", "--yes"],
+    "",
+    home,
+    clipboard.env,
+  );
+
+  expect({ code, stderr }).toEqual({ code: 1, stderr: "" });
+  expect(stdout).toBe(
+    `${PUBLISH_ALL_SUMMARY}\n` +
+      "Published clean week 8:\n" +
+      shown("week-08.txt") +
+      shown("week-08.tabloid.html") +
+      shown("week-08.broadcast.html") +
+      "Open a style page in a browser to screenshot it for the league chat.\n",
+  );
+  expect(frozen(clean)).toBe(true);
+  expect(frozen(wrong)).toBe(false);
+  expect(existsSync(clipboard.copied)).toBe(false);
+  // The same clipboard takes a single league's publish.
+  await cli(wrong, ["publish", "--yes"], "", home, clipboard.env);
+  expect(existsSync(clipboard.copied)).toBe(true);
+});
+
+test("publish --all with nothing to publish says so", async () => {
+  const done = await fearTheTurtle(8);
+  await draft(done.dir, done.deps);
+  await publish(done.dir, done.deps);
+  const home = await homeListing({ done: done.dir });
+
+  const result = await cli(home, ["publish", "--all"], "", home);
+
+  expect(result).toEqual({
+    code: 0,
+    stdout:
+      "done: skipped, already published and unchanged\n\nNothing to publish.\n",
+    stderr: "",
+  });
+});
+
+test("publish --all with a league that fails to publish names it on stderr and fails", async () => {
+  const first = await fearTheTurtle(8);
+  await draft(first.dir, first.deps);
+  const broken = await fearTheTurtle(8);
+  await draft(broken.dir, broken.deps);
+  await mkdir(join(rankingsDir(broken.dir), "week-08.txt"));
+  const home = await homeListing({ broken: broken.dir, first: first.dir });
+
+  const { code, stdout, stderr } = await cli(
+    home,
+    ["publish", "--all", "--yes"],
+    "",
+    home,
+  );
+
+  expect(code).toBe(1);
+  expect(stderr).toMatch(
+    /^✗ broken: Published week 8 as edition 1, but couldn't write its text to /,
+  );
+  expect(stdout).toContain("Published first week 8:\n");
+});
 
 test("publish run from the season folder with a style page it can't write prints one message, with paths as the CLI shows them, and fails", async () => {
   const { dir, deps } = await fearTheTurtle(8);
