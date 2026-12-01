@@ -390,7 +390,7 @@ test("revise with no key, or a target no team matches, prints the refusal, fails
 
   expect(noKey.code).toBe(1);
   expect(noKey.stderr.trim()).toMatch(
-    /^No Anthropic key, so revise can't run: set ANTHROPIC_API_KEY, or add anthropic_api_key to .*credentials\.yaml\. Or revise the blurb with an outside LLM, then run lazy-pundit check\.$/,
+    /^No Anthropic key, so revise can't run: set ANTHROPIC_API_KEY, or add anthropic_api_key to .*credentials\.yaml\. Or have an assistant revise the blurb: run this again with --prompt, then lazy-pundit revise <team> --from <its reply file>\.$/,
   );
   expect(noTeam.code).toBe(1);
   expect(noTeam.stderr.trim()).toBe(

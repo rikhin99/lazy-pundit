@@ -136,7 +136,7 @@ export async function revise(
   const key = credentials.anthropicApiKey?.value;
   if (!key) {
     throw new RevisionRefusal(
-      `No Anthropic key, so revise can't run: set ANTHROPIC_API_KEY, or add anthropic_api_key to ${credentialsPath(deps)}. Or revise the ${section === "intro" ? "intro" : "blurb"} with an outside LLM, then run lazy-pundit check.`,
+      `No Anthropic key, so revise can't run: set ANTHROPIC_API_KEY, or add anthropic_api_key to ${credentialsPath(deps)}. Or have an assistant revise the ${section === "intro" ? "intro: run this again with --prompt, then lazy-pundit revise intro" : "blurb: run this again with --prompt, then lazy-pundit revise <team>"} --from <its reply file>.`,
     );
   }
 

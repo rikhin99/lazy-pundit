@@ -444,7 +444,7 @@ describe("revise refuses before any call", () => {
     expect(await draftAndProse(ws.path)).toEqual(before);
   }
 
-  test("with no Anthropic key, pointing to an outside LLM and check", async () => {
+  test("with no Anthropic key, pointing to an assistant with --prompt", async () => {
     const ws = await onStandings(8);
     const { path } = await draft(ws.dir, ws.deps);
 
@@ -457,7 +457,7 @@ describe("revise refuses before any call", () => {
     await expect(
       revise(ws.dir, ws.deps, { target: "Bench Mob", instruction: "x" }),
     ).rejects.toThrow(
-      /credentials\.yaml\. Or revise the blurb with an outside LLM, then run lazy-pundit check\.$/,
+      /credentials\.yaml\. Or have an assistant revise the blurb: run this again with --prompt, then lazy-pundit revise <team> --from <its reply file>\.$/,
     );
   });
 
@@ -647,7 +647,7 @@ describe("revise intro", () => {
     );
   });
 
-  test("with no key, the refusal points to revising the intro with an outside LLM", async () => {
+  test("with no key, the refusal points to an assistant revising the intro", async () => {
     const { dir, deps, path, llm } = await correctedWeek8();
     delete deps.env.anthropicApiKey;
     const before = await draftAndProse(path);
@@ -655,7 +655,7 @@ describe("revise intro", () => {
     await expect(
       revise(dir, deps, { target: "intro", instruction: "x", ...yes }),
     ).rejects.toThrow(
-      "Or revise the intro with an outside LLM, then run lazy-pundit check.",
+      "Or have an assistant revise the intro: run this again with --prompt, then lazy-pundit revise intro --from <its reply file>.",
     );
     expect(llm.requests).toEqual([]);
     expect(await draftAndProse(path)).toEqual(before);
