@@ -1,6 +1,6 @@
 # A new error or warning
 
-Read when a ticket adds an error or warning, or a new state reaches an existing one: a new reason, transport or environment variable, or a state where a glossary noun no longer holds (`ticket-workflow.md`, step 2).
+Read when a ticket adds an error or warning, or a new state reaches an existing one: a new reason, transport or environment variable, or a state where a glossary noun no longer holds (`ticket-workflow.md`, step 2). A message a new command reuses from another is such a state: in #164, `revise --from` reused `draft --from`'s "nothing was handed in", and Hand-in covers first-draft replies only; the standards review caught it.
 
 For a state where a glossary noun no longer holds, `git grep -n '<noun>' src/cli.ts src/problems-list.ts` before the first test and list each line the state reaches: in #50, week 0 has no starting order, and `draft`'s and `refresh`'s lines about it were found only by the spec review, a second red-green round of about 8k.
 

@@ -41,6 +41,7 @@ Before the first test, read the case file in `docs/agents/workflow/` for each ca
 - A change to a hook in `.claude/hooks/` or a check in `.husky/`: `hooks.md`.
 - A change to a helper in `test/support/`, or one that adds something to every draft's output: `test-helpers.md`.
 - A change to `package.json`'s `bin`, `files`, `dependencies` or `scripts`, to `src/cli.ts`'s entry, to `scripts/release.ts` or `scripts/install-smoke.sh`: run `npm run -s install:smoke` (about 20s) right after the commit, before the sweep. It installs HEAD, so a run before the commit tests the code without your change. On a failure, fix it and amend: nothing is pushed yet. CI runs it only after the push, and the pre-commit hook doesn't.
+- A change to a command's arguments or options: `git grep -n 'Usage: lazy-pundit <command>' test/` and update each pinned usage line before the reviews.
 
 A pasted `/implement` arrives as text, and the skill can't be loaded with the Skill tool, so read `~/.claude/plugins/cache/mattpocock/mattpocock-skills/*/skills/engineering/implement/SKILL.md` directly.
 
@@ -58,7 +59,7 @@ A flaw you'd hand the reviews as a known issue: fix it before launching them whe
 
 After the commit, hand the sweep to one subagent, so the main session doesn't spend tokens reading tickets. Give it the prompt in `docs/agents/sweep.md`, with the blanks filled.
 
-Done when the subagent's report accounts for every open ticket, and the main session has asked the user, for each unowned item, whether to fix it here, file it as a ticket or leave it, with a guess at each fix's size. A fix here that adds a state or an option counts a spec review in its size, since no review saw it otherwise. A fix here that changes a signature counts its call sites (`git grep -c`) in its size, and makes the repeated change with `npm run -s replace -- <old> <new> <file>...`, the files last. A fix here lands after the sweep, so before reporting, correct each section or comment the sweep wrote that the fix contradicts. A ticket filed for one holds what happened and how to reproduce it, and triage writes its options and criteria. Ask file-or-leave even for a quick fix: the user decides what joins this ticket. A ticket closed with an item unowned loses it.
+Done when the subagent's report accounts for every open ticket, and the main session has asked the user, for each unowned item, whether to fix it here, file it as a ticket or leave it, with a guess at each fix's size. A fix here that adds a state or an option counts a spec review in its size, since no review saw it otherwise. A fix here that changes a signature counts its call sites (`git grep -c`) in its size, and makes the repeated change with `npm run -s replace -- <old> <new> <file>...`, the files last. A fix here lands after the sweep, so before reporting, correct each section or comment the sweep wrote that the fix contradicts: send the corrections to the sweep subagent with SendMessage, naming its scratch files, since the hooks refuse ticket reads in the main session. A ticket filed for one holds what happened and how to reproduce it, and triage writes its options and criteria. Ask file-or-leave even for a quick fix: the user decides what joins this ticket. A ticket closed with an item unowned loses it.
 
 ## 4. Measure
 

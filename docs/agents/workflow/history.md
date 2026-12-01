@@ -71,6 +71,7 @@ Each rule in `docs/agents/ticket-workflow.md` came from a ticket where its absen
 - Step 2 listed `mutate`'s exit codes, a copy of its header that #154's time limit made stale; only the standards review noticed. Step 2 now points to the header.
 - In #153 the hook's first cut met the brief's rows, and the spec review found seven shell forms that still sent a body unread, each a red row and a second rewrite; and `sweep.md` piped a body in the shape the build refused, found by a grep before the sweep. Step 2 now points a hook change to `hooks.md`.
 - In #169 the clipboard criterion named a `cli` case, but the case ran with the clipboard off and its guard was mutated against the library test alone, so the CLI case couldn't go red; only the spec review caught it, a fix round with a fake `pbcopy`. Step 2 now runs a guard's `mutate` against each seam its criterion names. The same build lost a red run to the CLI printing paths from macOS's real `/private/var` folder; the module map's CLI row now says so.
+- In #164 `revise`'s `<instruction>` became `[instruction]`, and `test/fixture-workspace.test.ts`, which pins the usage line, failed only in the pre-commit full suite after both reviews. Step 2 now greps `test/` for a command's usage line when its arguments change. The same build reused `draft --from`'s "nothing was handed in" for `revise --from`, where Hand-in doesn't hold; `messages.md` now names a reused message as a state to check.
 
 ## Step 3: sweep
 
@@ -81,3 +82,4 @@ Each rule in `docs/agents/ticket-workflow.md` came from a ticket where its absen
 - In #119, a file-or-leave question was rejected for "can we do the quick ones here".
 - In #56, the changed-outcome warning in `check` and `publish` was left undone by both parts, and #56 was closed with no ticket owning it.
 - Part (a) of #50's sweep listed the "Preseason" title and movement after a preseason as owed by part (b), though HEAD already did both; part (b) found out by a scratch run before its first test.
+- In #164 the maintainer chose to fix the no-key hint after the sweep, and the main session's ticket reads were refused by the hooks; the corrections went to the sweep subagent by SendMessage, which still had its posted texts in the scratchpad. Step 3 now says so.
