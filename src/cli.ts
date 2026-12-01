@@ -43,6 +43,7 @@ import {
   draft,
   ESPN_COOKIE_HELP,
   ESPN_LEAGUE_ID_PROMPT,
+  eachLeague,
   editsWorkspace,
   espnLeagueIdProblem,
   espnWorkspaceLeague,
@@ -148,6 +149,73 @@ function workspace(deps: Deps): Promise<string> {
   return findWorkspace(deps, { cwd, ...(league ? { league } : {}) });
 }
 
+/**
+ * Runs a command on its one workspace, or with `--all` on every league
+ * `config.yaml` lists: each league's output under its slug (unless `headings`
+ * is false, for output whose lines already name it), a failed or skipped
+ * league that printed nothing as one line naming it, and a failing exit when
+ * any league failed.
+ */
+async function oneOrAll(
+  all: boolean | undefined,
+  deps: Deps,
+  run: (dir: string) => Promise<void>,
+  { headings = true } = {},
+): Promise<void> {
+  if (!all) return run(await workspace(deps));
+  if (program.opts().league !== undefined) {
+    console.error(
+      "--all and --league each choose the leagues to act on, so use one or the other.",
+    );
+    process.exitCode = 1;
+    return;
+  }
+  const { log, error } = console;
+  let blocks = 0;
+  let open: string | undefined;
+  // A league's block begins with its first line: on stdout, a blank line
+  // after the block before, then its slug as a heading. A league that only
+  // fails or is skipped leaves no bare heading, and a failure line alone,
+  // naming its league, goes to stderr with no blank line on stdout.
+  const begin = (slug: string, heading = true) => {
+    if (!headings || open === slug) return;
+    open = slug;
+    if (blocks++ > 0) log("");
+    if (heading) log(`${slug}:`);
+  };
+  const outcomes = await eachLeague(
+    deps,
+    async ({ slug, dir }) => {
+      console.log = (...line) => {
+        begin(slug);
+        log(...line);
+      };
+      console.error = (...line) => {
+        begin(slug);
+        error(...line);
+      };
+      try {
+        await run(dir);
+      } finally {
+        console.log = log;
+        console.error = error;
+      }
+    },
+    (o) => {
+      if (o.outcome === "failed") {
+        error(`${MARKS.fail} ${o.slug}: ${o.reason}`);
+      } else if (o.outcome === "skipped") {
+        begin(o.slug, false);
+        log(`${o.slug}: skipped, ${o.reason}`);
+      }
+    },
+  );
+  if (outcomes.some((o) => o.outcome === "failed")) process.exitCode = 1;
+}
+
+const ALL_HELP =
+  "Act on every league workspace config.yaml lists, in its order, from any folder.";
+
 const MARKS: Record<DoctorCheck["status"], string> = {
   ok: "✓",
   note: "·",
@@ -214,41 +282,57 @@ program
     "--from <file>",
     "Hand in an assistant's reply to lazy-pundit prompt: write each section into the latest draft, through the same checks as the LLM's, without fetching.",
   )
-  .action(async (opts: { includeInProgress?: boolean; from?: string }) => {
-    const deps = systemDeps();
-    if (opts.from !== undefined) {
-      if (opts.includeInProgress) {
+  .option("--all", ALL_HELP)
+  .action(
+    async (opts: {
+      includeInProgress?: boolean;
+      from?: string;
+      all?: boolean;
+    }) => {
+      const deps = systemDeps();
+      if (opts.all && opts.from !== undefined) {
         console.error(
-          "--include-in-progress is for a new draft, and --from hands in to the latest one, so use one or the other.",
+          "--from hands one assistant's reply in to one league's draft, so it can't go with --all.",
         );
         process.exitCode = 1;
         return;
       }
-      const handed = await handIn(await workspace(deps), opts.from, {
-        onWarnings: printWarnings,
+      if (opts.from !== undefined) {
+        if (opts.includeInProgress) {
+          console.error(
+            "--include-in-progress is for a new draft, and --from hands in to the latest one, so use one or the other.",
+          );
+          process.exitCode = 1;
+          return;
+        }
+        const handed = await handIn(await workspace(deps), opts.from, {
+          onWarnings: printWarnings,
+        });
+        const n = handed.sections.length;
+        console.log(
+          `Handed in ${n} section${n === 1 ? "" : "s"} to ${shown(handed.path)}.`,
+        );
+        report(handed.problems);
+        return;
+      }
+      await oneOrAll(opts.all, deps, async (dir) => {
+        const result = await draft(dir, deps, {
+          onWarnings: printWarnings,
+          includeInProgress: opts.includeInProgress === true,
+        });
+        if (result.fallback) console.error(`${MARKS.warn} ${result.fallback}`);
+        console.log(
+          `Drafted week ${result.week}: ${shown(result.path)} (snapshot ${result.snapshot})`,
+        );
+        console.log(
+          result.week === 0
+            ? "See the teams' stats: lazy-pundit table"
+            : "See the stats behind the starting order: lazy-pundit table",
+        );
+        report(result.problems);
       });
-      const n = handed.sections.length;
-      console.log(
-        `Handed in ${n} section${n === 1 ? "" : "s"} to ${shown(handed.path)}.`,
-      );
-      report(handed.problems);
-      return;
-    }
-    const result = await draft(await workspace(deps), deps, {
-      onWarnings: printWarnings,
-      includeInProgress: opts.includeInProgress === true,
-    });
-    if (result.fallback) console.error(`${MARKS.warn} ${result.fallback}`);
-    console.log(
-      `Drafted week ${result.week}: ${shown(result.path)} (snapshot ${result.snapshot})`,
-    );
-    console.log(
-      result.week === 0
-        ? "See the teams' stats: lazy-pundit table"
-        : "See the stats behind the starting order: lazy-pundit table",
-    );
-    report(result.problems);
-  });
+    },
+  );
 
 program
   .command("prompt")
@@ -306,15 +390,18 @@ program
 program
   .command("check")
   .description("Check the latest draft's claims and add tags to clear ones.")
-  .action(async () => {
-    const result = await check(await workspace(systemDeps()));
-    printWarnings(result.warnings);
-    if (result.autoTagged > 0) {
-      console.log(
-        `Tagged ${result.autoTagged} claim${result.autoTagged === 1 ? "" : "s"} in ${shown(result.path)}.`,
-      );
-    }
-    report(result.problems);
+  .option("--all", ALL_HELP)
+  .action(async (opts: { all?: boolean }) => {
+    await oneOrAll(opts.all, systemDeps(), async (dir) => {
+      const result = await check(dir);
+      printWarnings(result.warnings);
+      if (result.autoTagged > 0) {
+        console.log(
+          `Tagged ${result.autoTagged} claim${result.autoTagged === 1 ? "" : "s"} in ${shown(result.path)}.`,
+        );
+      }
+      report(result.problems);
+    });
   });
 
 /** A revision's change: the section's lines as they stand, then as revised. */
@@ -417,9 +504,16 @@ program
   .description(
     "Print one line on where the league stands: last scored week, the latest draft's week, prose source (stat lines, LLM, assistant or mixed) and problems, whether it's published, and whether newer data on disk changed it. Nothing is fetched.",
   )
-  .action(async () => {
+  .option("--all", ALL_HELP)
+  .action(async (opts: { all?: boolean }) => {
     const deps = systemDeps();
-    console.log((await status(await workspace(deps), deps)).line);
+    await oneOrAll(
+      opts.all,
+      deps,
+      async (dir) => console.log((await status(dir, deps)).line),
+      // Each status line starts with the league's slug.
+      { headings: false },
+    );
   });
 
 program
@@ -431,39 +525,45 @@ program
     "--full",
     "Fetch every week, not only the last 2 scored weeks and the one in progress.",
   )
-  .action(async (opts: { full?: boolean }) => {
+  .option("--all", ALL_HELP)
+  .action(async (opts: { full?: boolean; all?: boolean }) => {
     const deps = systemDeps();
-    const result = await refresh(await workspace(deps), deps, {
-      full: opts.full === true,
-    });
-    printWarnings(result.warnings);
-    if (result.methodChanged) {
-      console.log(
-        result.week === 0
-          ? "The draft now records your settings' power-score method; a week-0 draft keeps the platform's order."
-          : "The draft recorded another power-score method or weights: its starting order now follows your settings.",
-      );
-    }
-    if (result.changes.length === 0) {
-      if (!result.methodChanged && !result.fromLastComplete) {
-        console.log(`No changes since ${result.dataAsOf}.`);
-      }
-    } else {
-      console.log(
-        `Data changed since ${result.dataAsOf}: week ${result.week} now stands on snapshot ${result.snapshot}.`,
-      );
-      if (result.newlyStale.length > 0) {
-        console.log("Newly stale:");
-        printProblems(result.newlyStale);
-      }
-    }
-    if (result.scoredWeek !== undefined) {
-      console.log(
-        `week ${result.scoredWeek} is scored; start a week ${result.scoredWeek} draft`,
-      );
-    }
-    report(result.problems);
+    await oneOrAll(opts.all, deps, (dir) => refreshOne(dir, deps, opts));
   });
+
+/** One league's refresh, and what it changed. */
+async function refreshOne(dir: string, deps: Deps, opts: { full?: boolean }) {
+  const result = await refresh(dir, deps, {
+    full: opts.full === true,
+  });
+  printWarnings(result.warnings);
+  if (result.methodChanged) {
+    console.log(
+      result.week === 0
+        ? "The draft now records your settings' power-score method; a week-0 draft keeps the platform's order."
+        : "The draft recorded another power-score method or weights: its starting order now follows your settings.",
+    );
+  }
+  if (result.changes.length === 0) {
+    if (!result.methodChanged && !result.fromLastComplete) {
+      console.log(`No changes since ${result.dataAsOf}.`);
+    }
+  } else {
+    console.log(
+      `Data changed since ${result.dataAsOf}: week ${result.week} now stands on snapshot ${result.snapshot}.`,
+    );
+    if (result.newlyStale.length > 0) {
+      console.log("Newly stale:");
+      printProblems(result.newlyStale);
+    }
+  }
+  if (result.scoredWeek !== undefined) {
+    console.log(
+      `week ${result.scoredWeek} is scored; start a week ${result.scoredWeek} draft`,
+    );
+  }
+  report(result.problems);
+}
 
 program
   .command("publish")

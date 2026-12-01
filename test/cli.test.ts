@@ -437,6 +437,116 @@ test("status with --league prints the league's status line, with no replay to fe
   });
 });
 
+test("status --all prints each listed league's line in order from any folder, a gone one's reason, and fails", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  await draft(dir, deps);
+  const { dir: undrafted } = await fearTheTurtle(8);
+  const gone = join(tmpdir(), "lazy-pundit-gone");
+  const home = await homeListing({
+    "fear-the-turtle": dir,
+    gone,
+    undrafted,
+  });
+
+  const result = await cli(home, ["status", "--all"], "", home, {
+    LAZY_PUNDIT_REPLAY: join(tmpdir(), "lazy-pundit-no-replay"),
+  });
+
+  expect(result).toEqual({
+    code: 1,
+    stdout:
+      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · 0 hard, 1 soft · not published · data unchanged\n" +
+      "undrafted · sleeper · no snapshot · no draft\n",
+    stderr: `✗ gone: No workspace.md in ${gone}\n`,
+  });
+});
+
+test("draft --all drafts each listed league under its slug, skips one already drafted, and exits 0", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  await draft(dir, deps);
+  const { dir: fresh } = await fearTheTurtle(8);
+  const home = await homeListing({ drafted: dir, fresh });
+
+  const { code, stdout } = await cli(home, ["draft", "--all"], "", home);
+
+  expect(code).toBe(0);
+  expect(stdout).toMatch(
+    /^drafted: skipped, week-08\.md already exists, so it was left as it is\n\nfresh:\nDrafted week 8: /,
+  );
+});
+
+test("draft --all gives a gone league only its failure line, with no heading left on stdout", async () => {
+  const gone = join(tmpdir(), "lazy-pundit-gone");
+  const { dir: fresh } = await fearTheTurtle(8);
+  const home = await homeListing({ gone, fresh });
+
+  const { code, stdout, stderr } = await cli(
+    home,
+    ["draft", "--all"],
+    "",
+    home,
+  );
+
+  expect(code).toBe(1);
+  // The no-key fallback warning of the league after it follows on stderr.
+  expect(stderr).toMatch(
+    new RegExp(`^✗ gone: No workspace\\.md in ${gone}\\n! No Anthropic key`),
+  );
+  expect(stdout).toMatch(/^fresh:\nDrafted week 8: /);
+});
+
+test("--all with --league is refused before any league runs", async () => {
+  const { dir } = await fearTheTurtle(8);
+  const home = await homeListing({ "fear-the-turtle": dir });
+
+  for (const args of [
+    ["--league", "fear-the-turtle", "draft", "--all"],
+    ["check", "--all", "--league", "fear-the-turtle"],
+  ]) {
+    const result = await cli(home, args, "", home);
+
+    expect(result).toEqual({
+      code: 1,
+      stdout: "",
+      stderr:
+        "--all and --league each choose the leagues to act on, so use one or the other.\n",
+    });
+  }
+  expect(existsSync(rankingsDir(dir))).toBe(false);
+});
+
+test("draft --all --from is refused before any league runs", async () => {
+  const { dir } = await fearTheTurtle(8);
+  const home = await homeListing({ "fear-the-turtle": dir });
+
+  const result = await cli(
+    home,
+    ["draft", "--all", "--from", "reply.md"],
+    "",
+    home,
+  );
+
+  expect(result).toEqual({
+    code: 1,
+    stdout: "",
+    stderr:
+      "--from hands one assistant's reply in to one league's draft, so it can't go with --all.\n",
+  });
+  expect(existsSync(rankingsDir(dir))).toBe(false);
+});
+
+test("--all with no league listed says so and points at init", async () => {
+  const home = await mkdtemp(join(tmpdir(), "lazy-pundit-home-"));
+
+  const result = await cli(home, ["refresh", "--all"], "", home);
+
+  expect(result).toEqual({
+    code: 1,
+    stdout: "",
+    stderr: `${join(home, ".config", "lazy-pundit", "config.yaml")} lists no league workspaces yet. Set one up with lazy-pundit init.\n`,
+  });
+});
+
 test("doctor prints each check, a fix under each problem, and fails on a broken workspace", async () => {
   const { dir } = await fearTheTurtle(8);
   await writeFile(join(dir, "workspace.md"), "no front matter\n");
