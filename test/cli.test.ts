@@ -417,6 +417,26 @@ test("--league finds the workspace config.yaml lists, from any folder", async ()
   expect(stdout).toContain(REMINDER_ONLY);
 });
 
+test("status with --league prints the league's status line, with no replay to fetch from", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  await draft(dir, deps);
+  const home = await homeListing({ "fear-the-turtle": dir });
+
+  const { code, stdout } = await cli(
+    home,
+    ["--league", "fear-the-turtle", "status"],
+    "",
+    home,
+    { LAZY_PUNDIT_REPLAY: join(tmpdir(), "lazy-pundit-no-replay") },
+  );
+
+  expect({ code, stdout }).toEqual({
+    code: 0,
+    stdout:
+      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · 0 hard, 1 soft · not published · data unchanged\n",
+  });
+});
+
 test("doctor prints each check, a fix under each problem, and fails on a broken workspace", async () => {
   const { dir } = await fearTheTurtle(8);
   await writeFile(join(dir, "workspace.md"), "no front matter\n");

@@ -121,6 +121,7 @@ import {
   statsTable,
   statsTableLook,
   statsView,
+  status,
   systemDeps,
   type TeamNicknames,
   WINNER_TAKES_ALL,
@@ -409,6 +410,16 @@ program
   .action(async () => {
     const summary = await stats(await workspace(systemDeps()));
     console.log(summary.text);
+  });
+
+program
+  .command("status")
+  .description(
+    "Print one line on where the league stands: last scored week, the latest draft's week, prose source (stat lines, LLM, assistant or mixed) and problems, whether it's published, and whether newer data on disk changed it. Nothing is fetched.",
+  )
+  .action(async () => {
+    const deps = systemDeps();
+    console.log((await status(await workspace(deps), deps)).line);
   });
 
 program

@@ -250,6 +250,7 @@ export {
   statsTableLook,
 } from "./stats-table.ts";
 export { type StatsViewTerminal, statsView } from "./stats-view.ts";
+export { type LeagueStatus, status } from "./status.ts";
 export { deleteTranscripts } from "./transcripts.ts";
 export {
   httpTransport,

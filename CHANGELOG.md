@@ -7,6 +7,7 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 ### Added
 
 - No Anthropic key? Your assistant (Claude Code, Codex) can write the week. After `lazy-pundit draft`, `lazy-pundit prompt` prints the same instructions and prompt the LLM would be sent, with your lore as it is now. Have the assistant write its reply to a file in that format, then run `lazy-pundit draft --from <file>`. Each section goes through the same checks as the LLM's and is written into the latest draft, and sections the reply leaves out stay as they were. Nothing is spent. A reply that doesn't follow the format, names a team that isn't in the draft or gives a section twice is refused, saying which line, and nothing is written. For now a section that fails the checks also stops the whole hand-in, listing what's wrong.
+- `lazy-pundit status` prints one line on where a league stands, so you (or your assistant) can see what to do next without opening files. It shows the league, its platform, the last scored week in the data on disk, the latest draft's week, who wrote its blurbs (stat lines, LLM, assistant, or mixed), its hard and soft problem counts as `check` would list them, whether it's published, changed since publishing or not published, and whether newer data already on disk changed since the draft. It never fetches, so run `refresh` to pick up newer data. Works inside a workspace or with `--league <slug>`.
 
 ## 0.1.3
 

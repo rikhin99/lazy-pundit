@@ -24,6 +24,7 @@ import {
   FetchError,
   type FetchFix,
   listSnapshots,
+  type Manifest,
   readSnapshot,
   type Snapshot,
   SnapshotDamagedError,
@@ -345,20 +346,12 @@ export async function fetchOrContinue(
     return { ...fetched, warnings };
   } catch (err) {
     if (!(err instanceof FetchError)) throw err;
-    const dir = snapshotsDir(ws);
-    const seasonSnapshots = (await listSnapshots(dir)).filter(
-      ({ manifest: m }) =>
-        m.platform === ws.season.platform &&
-        m.league_id === ws.season.leagueId &&
-        m.season === ws.season.year,
-    );
-    for (const candidate of seasonSnapshots.reverse()) {
-      const snapshot = await readIfComplete(dir, candidate.id);
-      if (!snapshot) continue;
+    const last = await lastCompleteSnapshot(ws);
+    if (last) {
       return {
-        league: normalizeSnapshot(snapshot),
-        write: async () => candidate,
-        failedFetch: failedFetchItem(err, candidate.manifest.fetched_at),
+        league: last.league,
+        write: async () => last.snapshot,
+        failedFetch: failedFetchItem(err, last.snapshot.manifest.fetched_at),
         warnings,
       };
     }
@@ -367,6 +360,31 @@ export async function fetchOrContinue(
       fix: err.fix,
     });
   }
+}
+
+/**
+ * The last complete snapshot of the workspace's latest season, normalized: the
+ * newest whose data all reads, or none. It reads the snapshots folder alone.
+ */
+export async function lastCompleteSnapshot(
+  ws: Workspace,
+): Promise<
+  { snapshot: { id: string; manifest: Manifest }; league: League } | undefined
+> {
+  const dir = snapshotsDir(ws);
+  const seasonSnapshots = (await listSnapshots(dir)).filter(
+    ({ manifest: m }) =>
+      m.platform === ws.season.platform &&
+      m.league_id === ws.season.leagueId &&
+      m.season === ws.season.year,
+  );
+  for (const candidate of seasonSnapshots.reverse()) {
+    const snapshot = await readIfComplete(dir, candidate.id);
+    if (snapshot) {
+      return { snapshot: candidate, league: normalizeSnapshot(snapshot) };
+    }
+  }
+  return undefined;
 }
 
 /**

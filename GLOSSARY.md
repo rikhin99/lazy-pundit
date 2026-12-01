@@ -354,6 +354,9 @@ _Avoid_: LLM log, prompt log
 **LLM prose file**:
 The record a draft keeps beside itself of each section the LLM wrote, word for word as written, best attempts included: the week intro and each team's blurb, never a stat line. Each section records whether the LLM provider or an assistant wrote it. A draft the LLM wrote nothing for has none, so a draft with no LLM prose file is one where the LLM wasn't used. The pundit never edits it.
 
+**Prose source**:
+Where a draft's prose came from, as its LLM prose file records it: "stat lines" when it has none, "LLM" when the LLM provider wrote every section it holds, "assistant" when an assistant wrote every one, and "mixed" when the LLM provider wrote some and an assistant others. Sections it doesn't hold are stat lines in any of them.
+
 **Fallback**:
 What a draft writes when the LLM can't run or stops partway, with a reason saying why: stat lines if it failed before its first reply, otherwise the prose so far. No key, an invalid key, no credits, the spend cap, a model with no price and any provider error all fall back. It is never silent and never half-written.
 
@@ -396,6 +399,12 @@ _Avoid_: Export, save
 
 **Frozen copy**:
 The ranking exactly as the pundit published it for a ranking week, kept beside the draft. Every published output renders from it, and movement reads it. Publishing that week again replaces it with a new edition.
+
+**Publish state**:
+Where a ranking week's draft stands against its frozen copy: "published" when the draft is word for word what was frozen, "changed since publishing" when it was edited after, and "not published" when the week has no frozen copy.
+
+**Status line**:
+The one line `status` prints of where a league stands: its league slug, platform, last scored week in the snapshots on disk, the latest draft's week, prose source, hard and soft problem counts, publish state, and whether a newer snapshot on disk has data changes against the draft's. It reads the league workspace alone and never fetches.
 
 **Edition**:
 How many times a ranking week has been published: 1 on the first publish, one more on each republish.

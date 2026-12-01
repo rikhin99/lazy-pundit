@@ -15,6 +15,7 @@ import {
   committed,
   fearTheTurtle,
   introOf,
+  llmProsePath,
   preseasonDraft,
   withoutReminder,
   writeLore,
@@ -377,7 +378,3 @@ describe("draft --from", () => {
     expect(await readFile(path, "utf8")).not.toContain("An intro.");
   });
 });
-
-function llmProsePath(path: string): string {
-  return path.replace(/\.md$/, ".llm.md");
-}

@@ -477,6 +477,10 @@ export async function llmProseFile(checked: CheckedDraft) {
   const byAssistant = same ? earlier.assistant : [];
   return {
     path,
+    /** The sections the LLM wrote for this draft: none from another draft's file. */
+    prose,
+    /** Which of `prose`'s sections an assistant wrote; the LLM provider wrote the rest. */
+    byAssistant,
     restore: () =>
       text === undefined
         ? rm(path, { force: true })

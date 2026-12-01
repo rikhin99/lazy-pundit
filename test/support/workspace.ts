@@ -512,6 +512,29 @@ export async function committed(week: number): Promise<League> {
 }
 
 /**
+ * A week-8 reply with claim-free prose, so every section passes the LLM gate:
+ * a 6-word intro and a 5-word blurb for every team but `leaveOut`.
+ */
+export async function plainReply({
+  leaveOut,
+}: {
+  leaveOut?: string;
+} = {}): Promise<string> {
+  const { teams } = await committed(8);
+  return [
+    "## {intro}\nWhat a week for everyone here.",
+    ...teams
+      .filter((t) => t.id !== leaveOut)
+      .map((t) => `## {team=${t.id}}\nSteady as ever this week.`),
+  ].join("\n\n");
+}
+
+/** The LLM prose file beside the draft at `path`. */
+export function llmProsePath(path: string): string {
+  return path.replace(/\.md$/, ".llm.md");
+}
+
+/**
  * Replays a committed week with some payloads patched, as a real fetch would
  * have seen them, and normalizes the result. Keys are paths under the league,
  * and a key that no fetch asked for fails the test.

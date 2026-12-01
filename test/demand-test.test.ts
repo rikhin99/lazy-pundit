@@ -5,9 +5,9 @@ import { draft, publish, stats } from "../src/index.ts";
 import { scriptedLlm } from "./support/llm.ts";
 import {
   atWeek,
-  committed,
   fearTheTurtle,
   fixedClock,
+  plainReply,
   published,
   rankingsDir,
   withoutPublishRecord,
@@ -258,17 +258,3 @@ describe("stats: the pasteable summary", () => {
 const KEY = "sk-ant-api03-test-key";
 const FIRST_TEAM = "sleeper:1";
 const SECOND_TEAM = "sleeper:2";
-
-/**
- * A reply with claim-free prose, so every section passes the LLM gate: a
- * 6-word intro and a 5-word blurb for every team but `leaveOut`.
- */
-async function plainReply({ leaveOut }: { leaveOut: string }): Promise<string> {
-  const { teams } = await committed(8);
-  return [
-    "## {intro}\nWhat a week for everyone here.",
-    ...teams
-      .filter((t) => t.id !== leaveOut)
-      .map((t) => `## {team=${t.id}}\nSteady as ever this week.`),
-  ].join("\n\n");
-}

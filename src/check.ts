@@ -827,17 +827,25 @@ function unreadableTags(
 
 /** The highest ranking week with a draft in the folder. */
 async function latestDraftWeek(dir: string): Promise<number> {
+  const week = await latestDraftWeekIn(dir);
+  if (week === undefined) {
+    throw new WorkspaceFileError(
+      `No draft in ${dir}; run \`lazy-pundit draft\` first`,
+    );
+  }
+  return week;
+}
+
+/** The highest ranking week with a draft in the folder, or none. */
+export async function latestDraftWeekIn(
+  dir: string,
+): Promise<number | undefined> {
   const names = await readdir(dir).catch(() => []);
   const weeks = names
     .map((n) => /^week-(\d+)\.md$/.exec(n)?.[1])
     .filter((w) => w !== undefined)
     .map(Number);
-  if (weeks.length === 0) {
-    throw new WorkspaceFileError(
-      `No draft in ${dir}; run \`lazy-pundit draft\` first`,
-    );
-  }
-  return Math.max(...weeks);
+  return weeks.length === 0 ? undefined : Math.max(...weeks);
 }
 
 async function readDraft(path: string, name: string): Promise<string> {
