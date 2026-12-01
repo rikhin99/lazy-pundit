@@ -319,11 +319,16 @@ export async function deleteOwnBlob(dir: string, id: string): Promise<string> {
 }
 
 /**
- * Writes a snapshot of week 10, fetched 2025-11-05, into `dir`'s workspace,
- * newer than any a week-8 draft makes and named by nothing, and gives its ID.
+ * Writes a snapshot of `week` (10 by default), fetched 2025-11-05, into
+ * `dir`'s workspace, newer than any a week-8 draft makes and named by
+ * nothing, and gives its ID.
  */
-export async function newerSnapshot(dir: string, deps: Deps): Promise<string> {
-  const d = atWeek(deps, 10);
+export async function newerSnapshot(
+  dir: string,
+  deps: Deps,
+  week = 10,
+): Promise<string> {
+  const d = atWeek(deps, week);
   const { id } = await fetchSleeperSnapshot({
     transport: d.transport,
     clock: fixedClock("2025-11-05T15:00:00.000Z"),

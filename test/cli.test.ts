@@ -475,6 +475,17 @@ test("prompt, draft --from and every revise path refuse a draft older than the l
   expect(await draftAndProse(path)).toEqual(before);
 });
 
+test("prompt works on a draft newer than the last scored week", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  await draft(dir, deps);
+  await newerSnapshot(dir, deps, 7);
+
+  const printed = await cli(dir, ["prompt"]);
+
+  expect(printed.code).toBe(0);
+  expect(printed.stdout).toContain("### Hail Mary Hustle (team id sleeper:9)");
+});
+
 test("check and publish still work on a draft older than the last scored week", async () => {
   const { dir, deps, path } = await olderDraft();
 
