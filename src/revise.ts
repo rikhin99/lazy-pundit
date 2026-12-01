@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type CheckedDraft,
@@ -156,25 +156,10 @@ export async function revise(
     );
   }
 
-  const { league, week } = checked;
-  const sent = sentLore(checked.lore, league, checked.handles);
-  const stakes = sentStakes(checked.stakes, league, week);
+  const { week } = checked;
+  const sent = await checkedContext(checked, names, persona);
   warn(sent.warnings);
-  const ctx = draftContext(
-    league,
-    {
-      week,
-      ...(checked.ranking.meta.in_progress_week !== undefined && {
-        inProgressWeek: checked.ranking.meta.in_progress_week,
-      }),
-      evidence: checked.evidence,
-    },
-    persona,
-    sent.lore,
-    stakes,
-    await lastBlurbs(checked.dir, week),
-    await recentLore(checked.dir, week),
-  );
+  const { ctx } = sent;
   const llmProse = await llmProseFile(checked);
   const config =
     (await readConfig(deps)) ?? configSchema.parse({ format: CONFIG_FORMAT });
@@ -197,12 +182,7 @@ export async function revise(
     order: checked.order,
     baseline: checked.baseline !== undefined,
   };
-  const gated = await gatedRevision(
-    ctx,
-    gateNames(names, sent.lore, stakes),
-    req,
-    ask,
-  );
+  const gated = await gatedRevision(ctx, sent.names, req, ask);
   if ("declined" in gated) {
     return { outcome: "declined", section, reason: gated.declined };
   }
@@ -240,13 +220,57 @@ export async function revise(
     );
   }
   await writeWorkspaceFile(checked.path, withSection(now, target, gated.text));
-  await llmProse.write(section, gated.text);
+  await llmProse.write([[section, gated.text]], "provider");
   const { problems } = await checkDraft(workspaceDir);
   return { outcome: "accepted", ...change, path: checked.path, problems };
 }
 
+/** A checked draft's context as the LLM is sent it, and the gate's names for it. */
+export interface CheckedContext {
+  ctx: DraftContext;
+  /** The names the gate checks prose for this context with (`gateNames`). */
+  names: ValidatorNames;
+  /** What sending lore as it is now warns of. */
+  warnings: string[];
+}
+
+/**
+ * The draft context of a checked draft: its own evidence and in-progress
+ * week, with `persona`, and lore and stakes as they are now. `names` are the
+ * validator's names for the draft.
+ */
+export async function checkedContext(
+  checked: CheckedDraft,
+  names: ValidatorNames,
+  persona: Persona,
+): Promise<CheckedContext> {
+  const { league, week } = checked;
+  const sent = sentLore(checked.lore, league, checked.handles);
+  const stakes = sentStakes(checked.stakes, league, week);
+  const ctx = draftContext(
+    league,
+    {
+      week,
+      ...(checked.ranking.meta.in_progress_week !== undefined && {
+        inProgressWeek: checked.ranking.meta.in_progress_week,
+      }),
+      evidence: checked.evidence,
+    },
+    persona,
+    sent.lore,
+    stakes,
+    await lastBlurbs(checked.dir, week),
+    await recentLore(checked.dir, week),
+  );
+  return {
+    ctx,
+    names: gateNames(names, sent.lore, stakes),
+    warnings: sent.warnings,
+  };
+}
+
 /** The section a revision is of, where the draft has it. */
-interface Target {
+export interface Target {
   section: SectionKey;
   what: string;
   /** Where the section's text starts in the file, and its length there. */
@@ -271,29 +295,43 @@ function targetOf(
 ): Target {
   const file = `${checked.stem}.md`;
   if (target.trim().toLowerCase() !== "intro") {
-    const entry = targetEntry(checked, names, target);
-    const team = entry.team as TeamId;
-    const name = checked.league.teams.find((t) => t.id === team)?.name ?? team;
-    return {
-      section: team,
-      what: `${name}'s blurb`,
-      start: entry.blurbStart,
-      length: entry.blurb.length,
-      held: [],
-      text: entry.blurb,
-    };
+    return teamTarget(checked, targetEntry(checked, names, target));
   }
   if (!persona.intro) {
     throw new RevisionRefusal(
       `${file} was drafted with a persona that turns the week intro off, so it has no intro to revise.`,
     );
   }
-  const { intro, introStart } = checked.ranking;
-  if (intro === undefined || introStart === undefined) {
+  const intro = introTarget(checked);
+  if (!intro) {
     throw new RevisionRefusal(
       `${file} has no intro section, so there's nothing to revise: add a "## Intro {intro}" heading with a line under it, above the first team or group, then run revise intro again.`,
     );
   }
+  return intro;
+}
+
+/** A team's section in the draft, as a target. */
+export function teamTarget(checked: CheckedDraft, entry: TeamEntry): Target {
+  const team = entry.team as TeamId;
+  const name = checked.league.teams.find((t) => t.id === team)?.name ?? team;
+  return {
+    section: team,
+    what: `${name}'s blurb`,
+    start: entry.blurbStart,
+    length: entry.blurb.length,
+    held: [],
+    text: entry.blurb,
+  };
+}
+
+/**
+ * The draft's intro section less its correction lines, which are held, or
+ * undefined when the draft has none.
+ */
+export function introTarget(checked: CheckedDraft): Target | undefined {
+  const { intro, introStart } = checked.ranking;
+  if (intro === undefined || introStart === undefined) return undefined;
   const { lines, rest } = splitCorrectionLines(intro);
   return {
     section: "intro",
@@ -398,7 +436,11 @@ async function gatedRevision(
  * The draft's text with one section replaced by its held lines, then the
  * revision, nothing else changed.
  */
-function withSection(text: string, target: Target, revised: string): string {
+export function withSection(
+  text: string,
+  target: Target,
+  revised: string,
+): string {
   const body = [...target.held, revised].join("\n");
   // An empty section's heading is followed straight by the next section.
   const written = target.length > 0 ? body : `${body}\n`;
@@ -409,14 +451,18 @@ function withSection(text: string, target: Target, revised: string): string {
   );
 }
 
+/** Who wrote a section of LLM prose. */
+export type WrittenBy = "provider" | "assistant";
+
 /**
  * The draft's LLM prose file, read before any LLM call so a damaged one
- * stops the revision before anything is written, and how to write it with a
- * revised section: under the draft's `created_at`, replacing that section's
- * earlier LLM text. A file of another draft, or none, is replaced by one
- * holding the revised section alone.
+ * stops the revision or hand-in before anything is written, and how to write
+ * it with new sections: under the draft's `created_at`, replacing each
+ * section's earlier LLM text. A file of another draft, or none, is replaced
+ * by one holding the new sections alone. `restore` puts back the file as it
+ * was read, or removes it when there was none.
  */
-async function llmProseFile(checked: CheckedDraft) {
+export async function llmProseFile(checked: CheckedDraft) {
   const file = `${checked.stem}.llm.md`;
   const path = join(checked.dir, file);
   const createdAt = checked.ranking.meta.created_at;
@@ -426,25 +472,38 @@ async function llmProseFile(checked: CheckedDraft) {
   });
   const earlier =
     text === undefined ? undefined : parseLlmProseFile(file, text);
-  const prose: DraftProse =
-    earlier?.createdAt === createdAt
-      ? earlier.prose
-      : { intro: "", blurbs: {} };
+  const same = earlier?.createdAt === createdAt;
+  const prose: DraftProse = same ? earlier.prose : { intro: "", blurbs: {} };
+  const byAssistant = same ? earlier.assistant : [];
   return {
-    write: (section: SectionKey, text: string) =>
-      writeWorkspaceFile(
+    path,
+    restore: () =>
+      text === undefined
+        ? rm(path, { force: true })
+        : writeWorkspaceFile(path, text),
+    /** Writes `sections` as written by the LLM provider or an assistant. */
+    write: (sections: [SectionKey, string][], by: WrittenBy) => {
+      const written: DraftProse = { ...prose, blurbs: { ...prose.blurbs } };
+      const assistant = new Set(byAssistant);
+      for (const [section, text] of sections) {
+        if (section === "intro") written.intro = text;
+        else written.blurbs[section] = text;
+        if (by === "assistant") assistant.add(section);
+        else assistant.delete(section);
+      }
+      return writeWorkspaceFile(
         path,
         renderLlmProseFile(
           {
             season: checked.ranking.meta.season,
             week: checked.week,
             created_at: createdAt,
+            assistant: [...assistant],
           },
           checked.league,
-          section === "intro"
-            ? { ...prose, intro: text }
-            : { ...prose, blurbs: { ...prose.blurbs, [section]: text } },
+          written,
         ),
-      ),
+      );
+    },
   };
 }

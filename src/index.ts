@@ -8,6 +8,14 @@ export {
   type LlmReply,
   type LlmRequest,
 } from "./anthropic.ts";
+export {
+  type AssistantOptions,
+  type AssistantPrompt,
+  AssistantRefusal,
+  assistantPrompt,
+  type HandInResult,
+  handIn,
+} from "./assistant.ts";
 export { type CheckResult, check, type Problem } from "./check.ts";
 export { type Clipboard, systemClipboard } from "./clipboard.ts";
 export { type Clock, systemClock } from "./clock.ts";

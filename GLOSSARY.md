@@ -28,6 +28,10 @@ A pundit for whom someone else runs the tool. The concierge pundit only edits an
 The person who runs the tool on their own machine, and whose credentials, spend cap and cache it uses. Usually the pundit; for a concierge pundit, whoever runs the tool for them.
 _Avoid_: User, owner, account
 
+**Assistant**:
+An AI the operator works with, such as Claude Code or Codex, that runs the tool's commands and may write blurbs and revisions for it. The tool never starts or calls an assistant; the assistant calls the tool.
+_Avoid_: Agent, bot, LLM provider
+
 **Manager**:
 A person who runs a team in the league. A manager stays the same across seasons and platforms, while their team, its name and their platform account can change. A team can have several managers who share it, and a manager can join, leave or come back in any season. A manager isn't a pundit unless they also write rankings.
 _Avoid_: Owner, player
@@ -51,6 +55,10 @@ One headed part of a league's lore: the league, a manager, a team, relationships
 **Recent lore**:
 The lore a league's last three published weeks of the season cited, each with its week, its section and the words that cited it. A draft is shown it so it doesn't repeat a joke, unless it calls back to one on purpose.
 _Avoid_: used lore, lore history
+
+**Week note**:
+Lore for one ranking week only, written by a pundit for their own draft of that week and never sent with any other week's. It lives beside that week's draft, not in the league's lore.
+_Avoid_: Weekly lore, temporary lore
 
 **Lore repeat**:
 A soft problem at a lore citation in a draft whose words match a recent lore citation's, ignoring case, spacing and punctuation at either end: "repeats the lore joke from week 8 ({lore=league})", naming the latest week that cited them and its section. It's soft, since a pundit may call back to a joke on purpose. It isn't a blurb problem. A recent week whose frozen copy can't be read is passed over without a word, as the prompt's recent lore does.
@@ -328,8 +336,12 @@ The award for the week's winner that had the worse all-play record going into th
 The award for the team that lost with the most points scored that week.
 
 **Revision**:
-An LLM rewrite of one team's blurb, or the week intro, that follows the pundit's instruction. It is held to the same checks as an LLM draft, stays within the persona's tone controls whatever the instruction asks, and replaces the blurb or intro only when the pundit accepts it. The LLM declines one that asks for a stat the evidence pack doesn't hold, saying why, and nothing changes. An edit the pundit makes with some other LLM isn't a revision; it counts as the pundit's own edit.
+An LLM rewrite of one team's blurb, or the week intro, that follows the pundit's instruction. It is held to the same checks as an LLM draft, stays within the persona's tone controls whatever the instruction asks, and replaces the blurb or intro only when the pundit accepts it. The LLM declines one that asks for a stat the evidence pack doesn't hold, saying why, and nothing changes. An assistant can write one too, handing it to the tool to be checked the same way. An edit the pundit or an assistant makes straight in the draft isn't a revision; it counts as the pundit's own edit.
 _Avoid_: Rewrite, regenerate
+
+**Hand-in**:
+An assistant's first-draft reply, written from what `prompt` gives it and handed to `draft --from`, which puts each section through the LLM gate and writes it into the latest draft, and into the LLM prose file as the assistant's. A hand-in makes no LLM provider call, so it adds no spend and writes no LLM transcript.
+_Avoid_: Submission, upload
 
 **Draft context**:
 Everything the LLM may be told about a league-week, gathered once when a draft begins: the evidence pack, the team names and managers' display names, the persona, the lore, the stakes and each team's last published blurb. An LLM draft, a revision and the eval harness all write from it, and nothing outside it is ever sent to the LLM provider.
@@ -340,7 +352,7 @@ The record of one LLM call, kept as a file in the league workspace: the model, t
 _Avoid_: LLM log, prompt log
 
 **LLM prose file**:
-The record a draft keeps beside itself of each section the LLM wrote, word for word as written, best attempts included: the week intro and each team's blurb, never a stat line. A draft the LLM wrote nothing for has none, so a draft with no LLM prose file is one where the LLM wasn't used. The pundit never edits it.
+The record a draft keeps beside itself of each section the LLM wrote, word for word as written, best attempts included: the week intro and each team's blurb, never a stat line. Each section records whether the LLM provider or an assistant wrote it. A draft the LLM wrote nothing for has none, so a draft with no LLM prose file is one where the LLM wasn't used. The pundit never edits it.
 
 **Fallback**:
 What a draft writes when the LLM can't run or stops partway, with a reason saying why: stat lines if it failed before its first reply, otherwise the prose so far. No key, an invalid key, no credits, the spend cap, a model with no price and any provider error all fall back. It is never silent and never half-written.

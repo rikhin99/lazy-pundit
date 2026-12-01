@@ -5,6 +5,7 @@ import {
   writeFrontMatter,
 } from "./front-matter.ts";
 import type { League, TeamId } from "./league.ts";
+import type { SectionKey } from "./llm-gate.ts";
 import type { DraftProse } from "./ranking-file.ts";
 
 /**
@@ -15,6 +16,11 @@ import type { DraftProse } from "./ranking-file.ts";
 export interface LlmProseFile {
   createdAt: string;
   prose: DraftProse;
+  /**
+   * The sections an assistant wrote; the LLM provider wrote the rest. A file
+   * written before assistants has none.
+   */
+  assistant: SectionKey[];
 }
 
 /** The LLM prose file's front matter. Its shape is versioned by `FORMAT`. */
@@ -22,6 +28,17 @@ export const llmProseFileSchema = z.object({
   season: z.number().int(),
   week: z.number().int().nonnegative(),
   created_at: z.string(),
+  /** The sections an assistant wrote, `intro` or a team ID; left out when none. */
+  assistant: z
+    .array(
+      z.union([
+        z.literal("intro"),
+        z
+          .string()
+          .regex(/^(sleeper|espn):\S+$/, "a team ID, such as sleeper:9"),
+      ]),
+    )
+    .optional(),
 });
 
 /** The LLM prose file's text: its front matter, then a section per section the LLM wrote. */
@@ -36,7 +53,8 @@ export function renderLlmProseFile(
       `## ${names.get(id as TeamId) ?? id} {team=${id}}\n${blurb}\n`,
   );
   if (prose.intro) sections.unshift(`## Intro {intro}\n${prose.intro}\n`);
-  return `${writeFrontMatter({ ...meta })}\n${sections.join("\n")}`;
+  const { assistant, ...rest } = meta;
+  return `${writeFrontMatter({ ...rest, ...(assistant?.length && { assistant }) })}\n${sections.join("\n")}`;
 }
 
 const HEADING = /^## .*\{(?:intro|team=([^}\s]+))\}[ \t]*$/gm;
@@ -58,5 +76,10 @@ export function parseLlmProseFile(file: string, text: string): LlmProseFile {
     if (h[1] === undefined) prose.intro = words;
     else prose.blurbs[h[1] as TeamId] = words;
   });
-  return { createdAt: meta.created_at, prose };
+  return {
+    createdAt: meta.created_at,
+    prose,
+    // The schema checked each team ID's form.
+    assistant: (meta.assistant ?? []) as SectionKey[],
+  };
 }

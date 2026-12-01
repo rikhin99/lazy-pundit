@@ -33,8 +33,10 @@ import { workspaceSchema } from "../src/workspace.ts";
 const RECORDED = {
   FORMAT: {
     // Replaced after v0.1.0 (#63 part b): workspace.md's `platform` also takes
-    // `espn`, so every v0.1.0 file is still valid under it.
-    1: "de23d3ed3552b284ed0916f5d0cf0de6e01f0656e24b27056336e551ba23401c",
+    // `espn`, so every v0.1.0 file is still valid under it. Replaced again
+    // 2026-11-30 (#162): the LLM prose file takes an optional `assistant`
+    // list, so every earlier file is still valid under it.
+    1: "ce69416338e762a48ee16ef20a643a7f9abd732f86005a541242f3fdd9730d1c",
   } as Record<number, string>,
   SNAPSHOT_FORMAT: {
     1: "12433ddcbaaed4fcea883fea30927bac312c0ec35c823167a93c480e8e79fd42",

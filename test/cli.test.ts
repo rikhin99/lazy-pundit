@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { expect, test } from "vitest";
 import { draft, publish, renderStatsTable, statsTable } from "../src/index.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
@@ -256,6 +256,72 @@ test("draft before any week is scored points to the teams' stats, not a starting
 
   expect(code).toBe(0);
   expect(stdout.split("\n")[1]).toBe("See the teams' stats: lazy-pundit table");
+});
+
+test("prompt prints the first-draft instructions and prompt and exits 0; with no draft it fails", async () => {
+  const empty = await fearTheTurtle(8);
+  const { dir, deps } = await fearTheTurtle(8);
+  await draft(dir, deps);
+
+  const printed = await cli(dir, ["prompt"]);
+  const none = await cli(empty.dir, ["prompt"]);
+
+  expect(printed.code).toBe(0);
+  expect(printed.stdout).toMatch(
+    /^You write the blurbs for a fantasy football league/,
+  );
+  expect(printed.stdout).toContain("### Hail Mary Hustle (team id sleeper:9)");
+  expect(none.code).toBe(1);
+  expect(none.stderr.trim()).toMatch(
+    /^No draft in .*; run `lazy-pundit draft` first$/,
+  );
+});
+
+test("draft --from writes a passing reply and exits 0; a reply that doesn't parse fails and writes nothing", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  const { path } = await draft(dir, deps);
+  await writeFile(
+    join(dir, "good.md"),
+    "## {team=sleeper:9}\nThe Hustle, still hustling.\n",
+  );
+  await writeFile(join(dir, "bad.md"), "## {team=sleeper:99}\nA blurb.\n");
+
+  const bad = await cli(dir, ["draft", "--from", "bad.md"]);
+  const afterBad = await readFile(path, "utf8");
+  const good = await cli(dir, ["draft", "--from", "good.md"]);
+
+  expect(bad.code).toBe(1);
+  expect(bad.stderr.trim()).toBe(
+    "bad.md can't be handed in, so nothing was written:\nline 1: no team sleeper:99 in week-08.md",
+  );
+  expect(good.code).toBe(0);
+  expect(good.stdout.split("\n")[0]).toBe(
+    `Handed in 1 section to ${relative(dir, path)}.`,
+  );
+  expect(await readFile(path, "utf8")).not.toBe(afterBad);
+  expect(await readFile(path, "utf8")).toContain(
+    "{team=sleeper:9}\nThe Hustle, still hustling.\n",
+  );
+});
+
+test("draft --from with --include-in-progress is refused, writing nothing", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  const { path } = await draft(dir, deps);
+  const before = await readFile(path, "utf8");
+  await writeFile(join(dir, "good.md"), "## {team=sleeper:9}\nA blurb.\n");
+
+  const { code, stderr } = await cli(dir, [
+    "draft",
+    "--from",
+    "good.md",
+    "--include-in-progress",
+  ]);
+
+  expect(code).toBe(1);
+  expect(stderr.trim()).toBe(
+    "--include-in-progress is for a new draft, and --from hands in to the latest one, so use one or the other.",
+  );
+  expect(await readFile(path, "utf8")).toBe(before);
 });
 
 test("revise with no key, or a target no team matches, prints the refusal, fails and writes nothing", async () => {

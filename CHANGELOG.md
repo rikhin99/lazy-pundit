@@ -2,6 +2,12 @@
 
 Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pundit#semver:^0` (with npm 12 or later, add `--allow-git=all`). Within 0.x, a release may change the files a workspace holds; its entry says how.
 
+## 0.1.4
+
+### Added
+
+- No Anthropic key? Your assistant (Claude Code, Codex) can write the week. After `lazy-pundit draft`, `lazy-pundit prompt` prints the same instructions and prompt the LLM would be sent, with your lore as it is now. Have the assistant write its reply to a file in that format, then run `lazy-pundit draft --from <file>`. Each section goes through the same checks as the LLM's and is written into the latest draft, and sections the reply leaves out stay as they were. Nothing is spent. A reply that doesn't follow the format, names a team that isn't in the draft or gives a section twice is refused, saying which line, and nothing is written. For now a section that fails the checks also stops the whole hand-in, listing what's wrong.
+
 ## 0.1.3
 
 ### Added

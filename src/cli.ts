@@ -19,6 +19,8 @@ import {
 } from "@clack/prompts";
 import { Command } from "@commander-js/extra-typings";
 import {
+  AssistantRefusal,
+  assistantPrompt,
   buyInProblem,
   type ChecklistItem,
   COMMON_HOUSE_RULES,
@@ -51,6 +53,7 @@ import {
   GATE_RETRIES,
   HANDLES_SKIPPED,
   type HandEdit,
+  handIn,
   handleProblem,
   isRerunStep,
   KEY_EXPLANATION,
@@ -206,8 +209,30 @@ program
     "--include-in-progress",
     "Add the week in progress's stats as evidence, every claim citing them provisional.",
   )
-  .action(async (opts: { includeInProgress?: boolean }) => {
+  .option(
+    "--from <file>",
+    "Hand in an assistant's reply to lazy-pundit prompt: write each section into the latest draft, through the same checks as the LLM's, without fetching.",
+  )
+  .action(async (opts: { includeInProgress?: boolean; from?: string }) => {
     const deps = systemDeps();
+    if (opts.from !== undefined) {
+      if (opts.includeInProgress) {
+        console.error(
+          "--include-in-progress is for a new draft, and --from hands in to the latest one, so use one or the other.",
+        );
+        process.exitCode = 1;
+        return;
+      }
+      const handed = await handIn(await workspace(deps), opts.from, {
+        onWarnings: printWarnings,
+      });
+      const n = handed.sections.length;
+      console.log(
+        `Handed in ${n} section${n === 1 ? "" : "s"} to ${shown(handed.path)}.`,
+      );
+      report(handed.problems);
+      return;
+    }
     const result = await draft(await workspace(deps), deps, {
       onWarnings: printWarnings,
       includeInProgress: opts.includeInProgress === true,
@@ -222,6 +247,19 @@ program
         : "See the stats behind the starting order: lazy-pundit table",
     );
     report(result.problems);
+  });
+
+program
+  .command("prompt")
+  .description(
+    "Print the first-draft instructions and prompt the LLM would be sent for the latest draft, with lore as it is now, for an assistant to write the week from. Hand its reply in with lazy-pundit draft --from <file>.",
+  )
+  .action(async () => {
+    const { system, prompt } = await assistantPrompt(
+      await workspace(systemDeps()),
+      { onWarnings: printWarnings },
+    );
+    console.log(`${system}\n\n${prompt}`);
   });
 
 program
@@ -1262,6 +1300,7 @@ try {
     err instanceof ConfigFileError ||
     err instanceof DraftExistsError ||
     err instanceof DraftRefusal ||
+    err instanceof AssistantRefusal ||
     err instanceof RevisionRefusal ||
     err instanceof FetchError ||
     err instanceof PublishWriteError ||

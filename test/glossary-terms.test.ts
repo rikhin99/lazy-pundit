@@ -57,6 +57,11 @@ const ENFORCED = [
   "usage summary",
   "used lore",
   "lore history",
+  "bot",
+  "weekly lore",
+  "temporary lore",
+  "submission",
+  "upload",
 ];
 
 /**
@@ -64,7 +69,8 @@ const ENFORCED = [
  * use: "player" (an NFL player), "ranking" (its own entry), "export" (the
  * keyword), a platform's "league id", the HTTP "header", "revision" (its own
  * entry, avoided only for an edition), a file's FORMAT "version", an LLM
- * call's "token" and ESPN's other cookie, "swid", which code and comments name.
+ * call's "token" and ESPN's other cookie, "swid", which code and comments name,
+ * a "free agent", and the "LLM provider" (avoided only for an assistant).
  */
 const REVIEWED = [
   "token",
@@ -112,6 +118,8 @@ const REVIEWED = [
   "theme",
   "revision",
   "version",
+  "agent",
+  "llm provider",
 ];
 
 /**

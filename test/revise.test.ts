@@ -91,6 +91,7 @@ describe("revise <team>", () => {
     expect(prose).toEqual({
       createdAt: "2025-10-28T15:00:00.000Z",
       prose: { intro: "", blurbs: { [BENCH_MOB]: revised } },
+      assistant: [],
     });
   });
 
@@ -405,6 +406,7 @@ describe("revise <team>", () => {
     expect(prose).toEqual({
       createdAt: "2025-10-28T15:00:00.000Z",
       prose: { intro: "", blurbs: { [BENCH_MOB]: revised } },
+      assistant: [],
     });
   });
 

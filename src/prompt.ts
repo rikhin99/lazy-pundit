@@ -404,7 +404,8 @@ export interface WrittenProse {
   teams: Partial<Record<TeamId, string>>;
 }
 
-const SECTION = /^##\s*\{(intro|team=([^}\s]+))\}\s*$/;
+/** A reply's section heading: `## {intro}` or `## {team=<team id>}`, the ID in group 2. */
+export const SECTION = /^##\s*\{(intro|team=([^}\s]+))\}\s*$/;
 
 /**
  * Reads a reply in the format the prompt asks for. Text before the first
