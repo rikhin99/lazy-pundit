@@ -24,6 +24,8 @@ Each rule in `docs/agents/ticket-workflow.md` came from a ticket where its absen
 - In #90, bare `snapshot` and `refresh` greps of the module map pulled in three pipeline paragraphs where two rows were used.
 - In #94, a new command named only by behaviour and nouns, the whole module map cost 11.7k and five rows plus the CLI seam were used. In #82, #84 and #72 the whole map was the largest read (about 10k); #82 used two rows, one pipeline line and one seam bullet.
 - In #50 part (b), messages.md's grep printed `cli.ts`'s `table` help ("each with its starting place and stats"), but step 1's message didn't list it, and only the standards review caught it.
+- #166 proposed Writer as a new term, the Pundit's _Avoid_ word; `glossary-terms` caught it after the build, costing a question and a rename. Step 1 now greps a new term's words in the _Avoid_ lines.
+- #166 parsed a draft's LLM prose file itself, repeating `llmProseFile`'s same-draft rule; only the standards review found the reader. The map's `llm-prose-file.ts` row now names it.
 
 ## Step 2: build and review
 
