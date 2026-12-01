@@ -13,11 +13,13 @@ import { parseLlmProseFile } from "../src/llm-prose-file.ts";
 import { type Scripted, scriptedLlm } from "./support/llm.ts";
 import {
   atWeek,
+  draftAndProse,
   fearTheTurtle,
   introOf,
   onStandings,
   preseason,
   published,
+  teamSection,
   WEEK_7_FLIPPED,
   week7Corrected,
   week7Published,
@@ -48,23 +50,6 @@ async function withKey(deps: Deps, ...replies: Scripted[]) {
   return { llm };
 }
 
-/** The draft and its LLM prose file, as text (the prose file absent as null). */
-async function files(path: string) {
-  const prose = path.replace(/\.md$/, ".llm.md");
-  return {
-    draft: await readFile(path, "utf8"),
-    prose: await readFile(prose, "utf8").catch(() => null),
-  };
-}
-
-/** A team's section text in a draft, between its heading and the next. */
-function section(text: string, team: string): string {
-  const at = text.indexOf(`{team=${team}}\n`);
-  const from = text.indexOf("\n", at) + 1;
-  const next = text.indexOf("\n## ", from);
-  return text.slice(from, next === -1 ? undefined : next).trim();
-}
-
 const yes = { yes: true };
 
 describe("revise <team>", () => {
@@ -73,8 +58,8 @@ describe("revise <team>", () => {
     const { dir, deps, path, llm } = await drafted(
       `## {team=${BENCH_MOB}}\n${revised}`,
     );
-    const before = await files(path);
-    const old = section(before.draft, BENCH_MOB);
+    const before = await draftAndProse(path);
+    const old = teamSection(before.draft, BENCH_MOB);
 
     const result = await revise(dir, deps, {
       target: "Bench Mob",
@@ -84,7 +69,7 @@ describe("revise <team>", () => {
 
     expect(result.outcome).toBe("accepted");
     expect(llm.requests).toHaveLength(1);
-    const after = await files(path);
+    const after = await draftAndProse(path);
     expect(after.draft).toBe(before.draft.replace(old, revised));
     expect(before.prose).toBeNull();
     const prose = parseLlmProseFile("week-08.llm.md", after.prose ?? "");
@@ -106,7 +91,10 @@ describe("revise <team>", () => {
     await revise(dir, deps, { target: "Bench Mob", ...opts });
     await revise(dir, deps, { target: "Hail Mary Hustle", ...opts });
 
-    const prose = parseLlmProseFile("x", (await files(path)).prose ?? "");
+    const prose = parseLlmProseFile(
+      "x",
+      (await draftAndProse(path)).prose ?? "",
+    );
     expect(prose.prose.blurbs).toEqual({ [BENCH_MOB]: mob, [HUSTLE]: hustle });
   });
 
@@ -119,7 +107,7 @@ describe("revise <team>", () => {
       const { dir, deps, path } = await drafted(
         `## {team=${BENCH_MOB}}\nBench Mob keep rolling at [7-1]{ev=record}.`,
       );
-      const before = await files(path);
+      const before = await draftAndProse(path);
 
       const result = await revise(dir, deps, {
         target: "Bench Mob",
@@ -129,10 +117,10 @@ describe("revise <team>", () => {
 
       expect(result).toMatchObject({
         outcome: "rejected",
-        before: section(before.draft, BENCH_MOB),
+        before: teamSection(before.draft, BENCH_MOB),
         after: "Bench Mob keep rolling at [7-1]{ev=record}.",
       });
-      expect(await files(path)).toEqual(before);
+      expect(await draftAndProse(path)).toEqual(before);
     },
   );
 
@@ -140,7 +128,7 @@ describe("revise <team>", () => {
     const { dir, deps, path, llm } = await drafted(
       `## {team=${HUSTLE}}\nThe Hustle sit at [2-6]{ev=record}.`,
     );
-    const before = await files(path);
+    const before = await draftAndProse(path);
 
     const result = await revise(dir, deps, {
       target: "Hail Mary Hustle",
@@ -154,7 +142,7 @@ describe("revise <team>", () => {
       section: HUSTLE,
       complaints: ['"2-6" (cites record): wrong, record is 1-7'],
     });
-    expect(await files(path)).toEqual(before);
+    expect(await draftAndProse(path)).toEqual(before);
     // Each retry repeats the revision prompt with the complaint.
     expect(llm.requests[1]?.prompt).toContain(
       'The check found:\n- "2-6" (cites record): wrong, record is 1-7',
@@ -187,7 +175,7 @@ describe("revise <team>", () => {
     const reason =
       "The evidence has no rushing yards for the Hustle, so I can't say they ran for 200.";
     const { dir, deps, path, llm } = await drafted(`## {declined}\n${reason}`);
-    const before = await files(path);
+    const before = await draftAndProse(path);
 
     const result = await revise(dir, deps, {
       target: "Hail Mary Hustle",
@@ -197,7 +185,7 @@ describe("revise <team>", () => {
 
     expect(result).toEqual({ outcome: "declined", section: HUSTLE, reason });
     expect(llm.requests).toHaveLength(1);
-    expect(await files(path)).toEqual(before);
+    expect(await draftAndProse(path)).toEqual(before);
   });
 
   test("an LLM stopped on a retry changes nothing and keeps the complaints", async () => {
@@ -205,7 +193,7 @@ describe("revise <team>", () => {
       `## {team=${HUSTLE}}\nThe Hustle sit at [2-6]{ev=record}.`,
       new LlmError("provider", "Anthropic answered 529: Overloaded"),
     );
-    const before = await files(path);
+    const before = await draftAndProse(path);
 
     const result = await revise(dir, deps, {
       target: "Hail Mary Hustle",
@@ -219,7 +207,7 @@ describe("revise <team>", () => {
       message: "Anthropic answered 529: Overloaded",
       complaints: ['"2-6" (cites record): wrong, record is 1-7'],
     });
-    expect(await files(path)).toEqual(before);
+    expect(await draftAndProse(path)).toEqual(before);
   });
 
   test("the prompt holds the revision's best-line sentence, the section and the instruction", async () => {
@@ -322,7 +310,7 @@ describe("revise <team>", () => {
       outcome: "accepted",
       section: "sleeper:11",
     });
-    expect(section((await files(path)).draft, "sleeper:11")).toBe(
+    expect(teamSection((await draftAndProse(path)).draft, "sleeper:11")).toBe(
       "Bye Bye Bea sit at [6-2]{ev=record}.",
     );
   });
@@ -334,7 +322,7 @@ describe("revise <team>", () => {
     );
     const text = await readFile(path, "utf8");
     const emptied = text
-      .replace(section(text, BENCH_MOB), "")
+      .replace(teamSection(text, BENCH_MOB), "")
       .replace(`{team=${BENCH_MOB}}\n\n`, `{team=${BENCH_MOB}}\n`);
     await writeFile(path, emptied);
 
@@ -387,7 +375,7 @@ describe("revise <team>", () => {
     await expect(call).rejects.toThrow(
       "week-08.md changed while the revision waited, so it was left as it is. Run revise again to revise the draft as it is now.",
     );
-    expect(await files(path)).toEqual({ draft: edited, prose: null });
+    expect(await draftAndProse(path)).toEqual({ draft: edited, prose: null });
   });
 
   test("an LLM prose file from another draft is replaced, not added to", async () => {
@@ -402,7 +390,10 @@ describe("revise <team>", () => {
 
     await revise(dir, deps, { target: "Bench Mob", instruction: "x", ...yes });
 
-    const prose = parseLlmProseFile("x", (await files(path)).prose ?? "");
+    const prose = parseLlmProseFile(
+      "x",
+      (await draftAndProse(path)).prose ?? "",
+    );
     expect(prose).toEqual({
       createdAt: "2025-10-28T15:00:00.000Z",
       prose: { intro: "", blurbs: { [BENCH_MOB]: revised } },
@@ -415,13 +406,13 @@ describe("revise <team>", () => {
       `## {team=${BENCH_MOB}}\nBench Mob keep rolling at [7-1]{ev=record}.`,
     );
     await writeFile(path.replace(/\.md$/, ".llm.md"), "---\nformat: 99\n---\n");
-    const before = await files(path);
+    const before = await draftAndProse(path);
 
     await expect(
       revise(dir, deps, { target: "Bench Mob", instruction: "x", ...yes }),
     ).rejects.toThrow("week-08.llm.md");
     expect(llm.requests).toEqual([]);
-    expect(await files(path)).toEqual(before);
+    expect(await draftAndProse(path)).toEqual(before);
   });
 
   test("a manager's display name targets their team, ignoring case", async () => {
@@ -446,11 +437,11 @@ describe("revise refuses before any call", () => {
     target: string,
     message: string,
   ) {
-    const before = await files(ws.path);
+    const before = await draftAndProse(ws.path);
     const call = revise(ws.dir, ws.deps, { target, instruction: "x", ...yes });
     await expect(call).rejects.toThrow(RevisionRefusal);
     await expect(call).rejects.toThrow(message);
-    expect(await files(ws.path)).toEqual(before);
+    expect(await draftAndProse(ws.path)).toEqual(before);
   }
 
   test("with no Anthropic key, pointing to an outside LLM and check", async () => {
@@ -477,7 +468,7 @@ describe("revise refuses before any call", () => {
       join(ws.deps.configDir, "spend.yaml"),
       "format: 1\nmonths:\n  2025-10: 5\n",
     );
-    const before = await files(ws.path);
+    const before = await draftAndProse(ws.path);
 
     const result = await revise(ws.dir, ws.deps, {
       target: "Bench Mob",
@@ -490,13 +481,13 @@ describe("revise refuses before any call", () => {
       /spend cap is spent, so it wasn't made/,
     );
     expect(ws.llm.requests).toEqual([]);
-    expect(await files(ws.path)).toEqual(before);
+    expect(await draftAndProse(ws.path)).toEqual(before);
   });
 
   test("with a {local} lore entry", async () => {
     const ws = await drafted("## {declined}\nNo.");
     await writeLore(ws.dir, "## League\n- A secret {local}\n");
-    const before = await files(ws.path);
+    const before = await draftAndProse(ws.path);
 
     await expect(
       revise(ws.dir, ws.deps, { target: "Bench Mob", instruction: "x" }),
@@ -504,7 +495,7 @@ describe("revise refuses before any call", () => {
       "lore.md line 5: local-only isn't supported yet; remove the entry or the marker",
     );
     expect(ws.llm.requests).toEqual([]);
-    expect(await files(ws.path)).toEqual(before);
+    expect(await draftAndProse(ws.path)).toEqual(before);
   });
 
   test("on a week-0 draft, which takes no LLM text", async () => {
@@ -607,7 +598,7 @@ describe("revise intro", () => {
     const { dir, deps, path, llm } = await correctedWeek8(
       "## {intro}\nWhat a week.",
     );
-    const before = await files(path);
+    const before = await draftAndProse(path);
     const [correction, ...rest] = introOf(before.draft).split("\n");
     expect(correction).toBe(WEEK_7_FLIPPED);
 
@@ -618,7 +609,7 @@ describe("revise intro", () => {
     });
 
     expect(result).toMatchObject({ outcome: "accepted", section: "intro" });
-    const after = await files(path);
+    const after = await draftAndProse(path);
     expect(after.draft).toBe(
       before.draft.replace(
         introOf(before.draft),
@@ -659,7 +650,7 @@ describe("revise intro", () => {
   test("with no key, the refusal points to revising the intro with an outside LLM", async () => {
     const { dir, deps, path, llm } = await correctedWeek8();
     delete deps.env.anthropicApiKey;
-    const before = await files(path);
+    const before = await draftAndProse(path);
 
     await expect(
       revise(dir, deps, { target: "intro", instruction: "x", ...yes }),
@@ -667,14 +658,14 @@ describe("revise intro", () => {
       "Or revise the intro with an outside LLM, then run lazy-pundit check.",
     );
     expect(llm.requests).toEqual([]);
-    expect(await files(path)).toEqual(before);
+    expect(await draftAndProse(path)).toEqual(before);
   });
 
   test("an intro failing the gate every time is discarded with its complaints", async () => {
     const { dir, deps, path, llm } = await correctedWeek8(
       `## {intro}\nBench Mob sit at [2-6]{ev=${BENCH_MOB}/record}.`,
     );
-    const before = await files(path);
+    const before = await draftAndProse(path);
 
     const result = await revise(dir, deps, {
       target: "intro",
@@ -684,7 +675,7 @@ describe("revise intro", () => {
 
     expect(llm.requests).toHaveLength(3);
     expect(result).toMatchObject({ outcome: "discarded", section: "intro" });
-    expect(await files(path)).toEqual(before);
+    expect(await draftAndProse(path)).toEqual(before);
   });
 
   test("a reply with a team's section and no intro is retried with that complaint", async () => {

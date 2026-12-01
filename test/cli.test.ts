@@ -424,6 +424,107 @@ test("revise at the spend cap prints the stop with its fix on a line of its own,
   expect(await readFile(path, "utf8")).toBe(before);
 });
 
+test("revise --from with no terminal writes nothing without --yes, and writes a passing revision with it", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  const { path } = await draft(dir, deps);
+  const before = await readFile(path, "utf8");
+  await writeFile(
+    join(dir, "reply.md"),
+    "## {team=sleeper:9}\nThe Hustle, still hustling.\n",
+  );
+  const args = ["revise", "Hail Mary Hustle", "--from", "reply.md"];
+
+  const asked = await cli(dir, args);
+  const afterAsked = await readFile(path, "utf8");
+  const yes = await cli(dir, [...args, "--yes"]);
+
+  expect(asked.code).toBe(1);
+  expect(asked.stdout.trim().split("\n").at(-1)).toBe(
+    "Not revised: with no terminal to ask in, nothing was written. Add --yes to write it.",
+  );
+  expect(afterAsked).toBe(before);
+  expect(yes.code).toBe(0);
+  expect(yes.stdout).toContain(
+    "+ The Hustle, still hustling.\nRevised Hail Mary Hustle's blurb in pundits/rikhin/2025/week-08.md.\n",
+  );
+  expect(await readFile(path, "utf8")).toContain(
+    "{team=sleeper:9}\nThe Hustle, still hustling.\n",
+  );
+});
+
+test("revise --from prints a decline or a failing revision's complaints, fails and writes nothing", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  const { path } = await draft(dir, deps);
+  const before = await readFile(path, "utf8");
+  await writeFile(
+    join(dir, "no.md"),
+    "## {declined}\nThe evidence has no yards per catch.\n",
+  );
+  await writeFile(
+    join(dir, "bad.md"),
+    "## {team=sleeper:9}\nThe Hustle sit at [2-6]{ev=record}.\n",
+  );
+
+  const declined = await cli(dir, ["revise", "1", "--from", "no.md", "-y"]);
+  const failed = await cli(dir, [
+    ...["revise", "Hail Mary Hustle", "--from", "bad.md", "-y"],
+  ]);
+
+  expect(declined.code).toBe(1);
+  expect(declined.stdout).toBe(
+    "The assistant declined: The evidence has no yards per catch.\nNothing was written.\n",
+  );
+  expect(failed.code).toBe(1);
+  expect(failed.stdout).toBe(
+    'The revision failed the check, so it was discarded and the draft is unchanged:\n  - "2-6" (cites record): wrong, record is 1-7\n',
+  );
+  expect(await readFile(path, "utf8")).toBe(before);
+});
+
+test.each([
+  [
+    ["1", "x", "--prompt", "--from", "r.md"],
+    "--prompt prints the revision prompt and --from hands in the reply, so use one or the other.",
+  ],
+  [
+    ["1", "x", "--prompt", "--yes"],
+    "--yes writes a revision, so it can't go with --prompt.",
+  ],
+  [
+    ["1", "x", "--from", "r.md"],
+    "--from hands in a revision the assistant already wrote, so it takes no instruction.",
+  ],
+  [
+    ["1", "--prompt"],
+    'revise --prompt needs an instruction: revise <team|intro> "<instruction>" --prompt.',
+  ],
+  [["1"], "error: missing required argument 'instruction'"],
+])("revise %j is refused, writing nothing", async (args, refusal) => {
+  const { dir, deps } = await fearTheTurtle(8);
+  const { path } = await draft(dir, deps);
+  const before = await readFile(path, "utf8");
+
+  const { code, stdout, stderr } = await cli(dir, ["revise", ...args]);
+
+  expect(code).toBe(1);
+  expect(stdout).toBe("");
+  expect(stderr.split("\n")[0]).toBe(refusal);
+  expect(await readFile(path, "utf8")).toBe(before);
+});
+
+test("revise --prompt prints the revision instructions, then the prompt with the instruction last", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  await draft(dir, deps);
+
+  const { code, stdout } = await cli(dir, [
+    ...["revise", "Hail Mary Hustle", "make it meaner", "--prompt"],
+  ]);
+
+  expect(code).toBe(0);
+  expect(stdout).toMatch(/^You revise one section of a fantasy football/);
+  expect(stdout).toMatch(/\n## The pundit's instruction\nmake it meaner\n$/);
+});
+
 test("refresh of a week-0 draft after a method change says the platform's order stays", async () => {
   const { dir } = await fearTheTurtle(1);
   const replay = { LAZY_PUNDIT_REPLAY: await preseasonReplay() };

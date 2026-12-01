@@ -124,28 +124,12 @@ export async function revise(
   deps: Deps,
   opts: ReviseOptions,
 ): Promise<RevisionResult> {
-  const warn = (more: string[]) => {
-    if (more.length > 0) opts.onWarnings?.(more);
-  };
-  const checked = await checkDraft(workspaceDir, { autoTag: false });
-  refuseLocal(checked.lore);
-  warn(checked.warnings);
-  if (checked.week === 0) {
-    throw new RevisionRefusal(
-      "A preseason draft takes no LLM text, so revise can't be used until week 1 is scored.",
-    );
-  }
-  // The clashes are in checked.warnings already.
-  const names = validatorNames(
-    checked.lore,
-    checked.league,
-    checked.handles,
-    checked.stakes,
-    () => {},
+  const warn = warner(opts.onWarnings);
+  const { checked, names, persona, target } = await revisionTarget(
+    workspaceDir,
+    opts.target,
+    warn,
   );
-  // The draft's own persona, so its family-league cap and intro setting hold.
-  const persona = personaFromRecord(checked.ranking.meta.persona);
-  const target = targetOf(checked, names, persona, opts.target);
   const { section } = target;
   const credentials = await loadCredentials(deps);
   warn(credentials.warnings);
@@ -175,13 +159,7 @@ export async function revise(
     },
     maxTokens: REVISION_MAX_TOKENS,
   });
-  const req: RevisionRequest = {
-    section,
-    text: target.text,
-    instruction: opts.instruction,
-    order: checked.order,
-    baseline: checked.baseline !== undefined,
-  };
+  const req = revisionRequest(checked, target, opts.instruction);
   const gated = await gatedRevision(ctx, sent.names, req, ask);
   if ("declined" in gated) {
     return { outcome: "declined", section, reason: gated.declined };
@@ -202,27 +180,149 @@ export async function revise(
     };
   }
 
+  return await confirmAndWrite(workspaceDir, opts, {
+    checked,
+    target,
+    text: gated.text,
+    prose: llmProse,
+    by: "provider",
+  });
+}
+
+/** Calls `onWarnings` with each batch of warnings that has any. */
+export function warner(
+  onWarnings: ((warnings: string[]) => void) | undefined,
+): (warnings: string[]) => void {
+  return (more) => {
+    if (more.length > 0) onWarnings?.(more);
+  };
+}
+
+/** The latest draft, checked, and the section a revision's target names in it. */
+export interface RevisionTarget {
+  checked: CheckedDraft;
+  names: ValidatorNames;
+  /** The draft's own persona, so its family-league cap and intro setting hold. */
+  persona: Persona;
+  target: Target;
+}
+
+/**
+ * The latest draft, checked without auto-tags, and the section `target`
+ * names in it, after every refusal a revision makes before its key: a
+ * `{local}`, week 0, a target naming no team or two, and an intro the
+ * recorded persona turns off or the draft lacks.
+ */
+export async function revisionTarget(
+  workspaceDir: string,
+  target: string,
+  warn: (warnings: string[]) => void,
+): Promise<RevisionTarget> {
+  const checked = await checkDraft(workspaceDir, { autoTag: false });
+  refuseLocal(checked.lore);
+  warn(checked.warnings);
+  if (checked.week === 0) {
+    throw new RevisionRefusal(
+      "A preseason draft takes no LLM text, so revise can't be used until week 1 is scored.",
+    );
+  }
+  // The clashes are in checked.warnings already.
+  const names = validatorNames(
+    checked.lore,
+    checked.league,
+    checked.handles,
+    checked.stakes,
+    () => {},
+  );
+  const persona = personaFromRecord(checked.ranking.meta.persona);
+  return {
+    checked,
+    names,
+    persona,
+    target: targetOf(checked, names, persona, target),
+  };
+}
+
+/** What a revision of `target` is sent: its text, the instruction and the draft's order. */
+export function revisionRequest(
+  checked: CheckedDraft,
+  target: Target,
+  instruction: string,
+): RevisionRequest {
+  return {
+    section: target.section,
+    text: target.text,
+    instruction,
+    order: checked.order,
+    baseline: checked.baseline !== undefined,
+  };
+}
+
+/** A revision that passed the LLM gate, waiting on the pundit. */
+export interface PassedRevision {
+  checked: CheckedDraft;
+  target: Target;
+  text: string;
+  prose: Awaited<ReturnType<typeof llmProseFile>>;
+  by: WrittenBy;
+}
+
+/**
+ * Shows the pundit a passing revision and, when they accept (`yes`, or
+ * `confirm` answering true), writes it into the draft and the LLM prose file
+ * as `by`'s. A draft saved while the pundit decided is left as it is.
+ */
+export async function confirmAndWrite(
+  workspaceDir: string,
+  opts: Pick<ReviseOptions, "yes" | "confirm">,
+  passed: PassedRevision,
+): Promise<Extract<RevisionResult, { outcome: "accepted" | "rejected" }>> {
+  const { checked, target, text } = passed;
   const change: RevisionChange = {
-    section,
+    section: target.section,
     what: target.what,
     before: target.text,
-    after: gated.text,
+    after: text,
   };
-  const accepted =
-    opts.yes === true || ((await opts.confirm?.(change)) ?? false);
-  if (!accepted) return { outcome: "rejected", ...change };
+  const yes = opts.yes === true || ((await opts.confirm?.(change)) ?? false);
+  if (!yes) return { outcome: "rejected", ...change };
 
   // Read again: the pundit may have saved the draft while deciding.
   const now = await readFile(checked.path, "utf8");
   if (now !== checked.text) {
     throw new RevisionRefusal(
-      `${checked.stem}.md changed while the revision waited, so it was left as it is. Run revise again to revise the draft as it is now.`,
+      `${checked.stem}.md changed while the revision waited, so it was left as it is. ${passed.by === "provider" ? "Run revise again to revise the draft as it is now." : "Run revise --from again to write it into the draft as it is now."}`,
     );
   }
-  await writeWorkspaceFile(checked.path, withSection(now, target, gated.text));
-  await llmProse.write([[section, gated.text]], "provider");
+  await writeWorkspaceFile(checked.path, withSection(now, target, text));
+  await passed.prose.write([[target.section, text]], passed.by);
   const { problems } = await checkDraft(workspaceDir);
   return { outcome: "accepted", ...change, path: checked.path, problems };
+}
+
+/**
+ * A revision reply through the LLM gate once, against the draft's order: its
+ * text when it passes, its decline, or the section that failed (empty when
+ * the reply has no section for it).
+ */
+export function gradedRevision(
+  ctx: DraftContext,
+  names: ValidatorNames,
+  req: Pick<RevisionRequest, "section" | "order">,
+  reply: string,
+): { text: string } | { declined: string } | { failed: FailedSection } {
+  const read = readRevision(reply, req.section);
+  if ("declined" in read) return read;
+  const failed = read.text
+    ? gate(ctx, names, req.section, read.text, req.order)
+    : {
+        key: req.section,
+        text: "",
+        claims: [],
+        swears: [],
+        stakesMentions: [],
+      };
+  return failed ? { failed } : { text: read.text };
 }
 
 /** A checked draft's context as the LLM is sent it, and the gate's names for it. */
@@ -416,18 +516,9 @@ async function gatedRevision(
       if (!(err instanceof LlmStopped)) throw err;
       return { stopped: err.message, ...(failed && { failed }) };
     }
-    const read = readRevision(reply, req.section);
-    if ("declined" in read) return { declined: read.declined };
-    failed = read.text
-      ? gate(ctx, names, req.section, read.text, req.order)
-      : {
-          key: req.section,
-          text: "",
-          claims: [],
-          swears: [],
-          stakesMentions: [],
-        };
-    if (!failed) return { text: read.text };
+    const graded = gradedRevision(ctx, names, req, reply);
+    if (!("failed" in graded)) return graded;
+    failed = graded.failed;
   }
   return { failed: failed as FailedSection };
 }

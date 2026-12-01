@@ -561,6 +561,22 @@ export function llmProsePath(path: string): string {
   return path.replace(/\.md$/, ".llm.md");
 }
 
+/** The draft at `path` and its LLM prose file, as text (the prose file absent as null). */
+export async function draftAndProse(path: string) {
+  return {
+    draft: await readFile(path, "utf8"),
+    prose: await readFile(llmProsePath(path), "utf8").catch(() => null),
+  };
+}
+
+/** A team's section text in a draft, between its heading and the next. */
+export function teamSection(text: string, team: string): string {
+  const at = text.indexOf(`{team=${team}}\n`);
+  const from = text.indexOf("\n", at) + 1;
+  const next = text.indexOf("\n## ", from);
+  return text.slice(from, next === -1 ? undefined : next).trim();
+}
+
 /**
  * Replays a committed week with some payloads patched, as a real fetch would
  * have seen them, and normalizes the result. Keys are paths under the league,

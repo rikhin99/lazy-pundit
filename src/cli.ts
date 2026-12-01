@@ -21,6 +21,8 @@ import { Command } from "@commander-js/extra-typings";
 import {
   AssistantRefusal,
   assistantPrompt,
+  assistantRevision,
+  assistantRevisionPrompt,
   buyInProblem,
   type ChecklistItem,
   COMMON_HOUSE_RULES,
@@ -460,23 +462,71 @@ program
     "<team|intro>",
     "the team's name, a nickname, or its place in the draft; or intro, for the week intro",
   )
-  .argument("<instruction>", 'what to change, such as "make it meaner"')
+  .argument(
+    "[instruction]",
+    'what to change, such as "make it meaner"; not with --from',
+  )
   .option("-y, --yes", "write a revision that passes the checks without asking")
-  .action(async (target, instruction, opts) => {
+  .option(
+    "--prompt",
+    "Print the revision instructions and prompt the LLM would be sent, for an assistant to write the revision. Hand its reply in with --from <file>.",
+  )
+  .option(
+    "--from <file>",
+    "Take an assistant's reply to revise --prompt through the same checks as the LLM's revision, then show the change and write it only when you accept.",
+  )
+  .action(async (target, instruction, opts, cmd) => {
+    const refusal =
+      opts.prompt && opts.from !== undefined
+        ? "--prompt prints the revision prompt and --from hands in the reply, so use one or the other."
+        : opts.prompt && opts.yes
+          ? "--yes writes a revision, so it can't go with --prompt."
+          : opts.from !== undefined && instruction !== undefined
+            ? "--from hands in a revision the assistant already wrote, so it takes no instruction."
+            : opts.prompt && instruction === undefined
+              ? 'revise --prompt needs an instruction: revise <team|intro> "<instruction>" --prompt.'
+              : undefined;
+    if (refusal) {
+      console.error(refusal);
+      process.exitCode = 1;
+      return;
+    }
     const deps = systemDeps();
+    // Commander's own error, as when <instruction> was required.
+    const said = () =>
+      instruction ??
+      cmd.error("error: missing required argument 'instruction'");
+    if (opts.prompt) {
+      const { system, prompt } = await assistantRevisionPrompt(
+        await workspace(deps),
+        { target, instruction: said(), onWarnings: printWarnings },
+      );
+      console.log(`${system}\n\n${prompt}`);
+      return;
+    }
     const tty = process.stdin.isTTY && process.stdout.isTTY;
-    const result = await revise(await workspace(deps), deps, {
-      target,
-      instruction,
+    const answer = {
       yes: opts.yes ?? false,
       onWarnings: printWarnings,
       ...(tty && {
-        confirm: (change) => {
+        confirm: (change: RevisionChange) => {
           printChange(change);
           return ask("Write this revision? [y/N] ", /^y(es)?$/i);
         },
       }),
-    });
+    };
+    const result =
+      opts.from === undefined
+        ? await revise(await workspace(deps), deps, {
+            target,
+            instruction: said(),
+            ...answer,
+          })
+        : await assistantRevision(await workspace(deps), opts.from, {
+            target,
+            ...answer,
+          });
+    const decliner = opts.from === undefined ? "The LLM" : "The assistant";
     if (result.outcome === "accepted") {
       if (opts.yes) printChange(result);
       console.log(`Revised ${result.what} in ${shown(result.path)}.`);
@@ -496,15 +546,17 @@ program
       return;
     }
     if (result.outcome === "declined") {
-      console.log(`The LLM declined: ${result.reason}`);
+      console.log(`${decliner} declined: ${result.reason}`);
       console.log("Nothing was written.");
       return;
     }
     // The stop's message can end in its own fix, so it stands alone.
     console.log(
-      result.outcome === "discarded"
-        ? `The revision still failed the check after ${GATE_RETRIES} retries, so it was discarded and the draft is unchanged:`
-        : `${result.message}.\nThe revision stopped, so the draft is unchanged.`,
+      result.outcome === "stopped"
+        ? `${result.message}.\nThe revision stopped, so the draft is unchanged.`
+        : opts.from === undefined
+          ? `The revision still failed the check after ${GATE_RETRIES} retries, so it was discarded and the draft is unchanged:`
+          : "The revision failed the check, so it was discarded and the draft is unchanged:",
     );
     for (const c of result.complaints) console.log(`  - ${c}`);
   });

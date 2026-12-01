@@ -21,12 +21,24 @@ import type { DraftProse, TeamEntry } from "./ranking-file.ts";
 import {
   type CheckedContext,
   checkedContext,
+  confirmAndWrite,
+  gradedRevision,
   introTarget,
   llmProseFile,
+  type ReviseOptions,
+  type RevisionResult,
+  revisionRequest,
+  revisionTarget,
   type Target,
   teamTarget,
+  warner,
   withSection,
 } from "./revise.ts";
+import {
+  REVISION_SYSTEM,
+  revisionComplaints,
+  revisionPrompt,
+} from "./revision-prompt.ts";
 import { stripTags } from "./validator.ts";
 import { writeWorkspaceFile } from "./workspace-files.ts";
 
@@ -102,14 +114,11 @@ export async function handIn(
   opts: HandInOptions = {},
 ): Promise<HandInResult> {
   const { checked, ctx, names } = await assistantContext(workspaceDir, opts);
-  const text = await readFile(file, "utf8").catch(
-    (err: NodeJS.ErrnoException) => {
-      throw new AssistantRefusal(
-        `Can't read ${file}, so nothing was handed in: ${err.code === "ENOENT" ? "it isn't there" : err.message}`,
-      );
-    },
+  const read = readHandIn(
+    await readReply(file, "nothing was handed in"),
+    checked,
+    ctx,
   );
-  const read = readHandIn(text, checked, ctx);
   if ("faults" in read) {
     throw new AssistantRefusal(
       `${file} can't be handed in, so nothing was written:\n${read.faults.join("\n")}`,
@@ -317,9 +326,7 @@ async function assistantContext(
   workspaceDir: string,
   opts: AssistantOptions,
 ): Promise<CheckedContext & { checked: CheckedDraft }> {
-  const warn = (more: string[]) => {
-    if (more.length > 0) opts.onWarnings?.(more);
-  };
+  const warn = warner(opts.onWarnings);
   const checked = await checkDraft(workspaceDir, { autoTag: false });
   refuseLocal(checked.lore);
   warn(checked.warnings);
@@ -340,4 +347,106 @@ async function assistantContext(
   const context = await checkedContext(checked, names, persona);
   warn(context.warnings);
   return { ...context, checked };
+}
+
+/**
+ * An assistant's reply file as text, refused when it can't be read, saying
+ * what didn't happen: "nothing was handed in", or "nothing was revised".
+ */
+async function readReply(file: string, unmade: string): Promise<string> {
+  return await readFile(file, "utf8").catch((err: NodeJS.ErrnoException) => {
+    throw new AssistantRefusal(
+      `Can't read ${file}, so ${unmade}: ${err.code === "ENOENT" ? "it isn't there" : err.message}`,
+    );
+  });
+}
+
+export interface AssistantRevisionPromptOptions extends AssistantOptions {
+  /** A team's current name, a nickname, a place number in the draft's order, or `intro`. */
+  target: string;
+  /** What the pundit wants changed. */
+  instruction: string;
+}
+
+/**
+ * The revision instructions and prompt the LLM provider would be sent for
+ * `target` in the latest draft, with lore as it is now, for an assistant to
+ * write a revision from. The target is refused as `revise` refuses it, but no
+ * key is needed.
+ */
+export async function assistantRevisionPrompt(
+  workspaceDir: string,
+  opts: AssistantRevisionPromptOptions,
+): Promise<AssistantPrompt> {
+  const warn = warner(opts.onWarnings);
+  const { checked, names, persona, target } = await revisionTarget(
+    workspaceDir,
+    opts.target,
+    warn,
+  );
+  const sent = await checkedContext(checked, names, persona);
+  warn(sent.warnings);
+  return {
+    system: REVISION_SYSTEM,
+    prompt: revisionPrompt(
+      sent.ctx,
+      revisionRequest(checked, target, opts.instruction),
+    ),
+  };
+}
+
+export interface AssistantRevisionOptions
+  extends AssistantOptions,
+    Pick<ReviseOptions, "yes" | "confirm"> {
+  /** A team's current name, a nickname, a place number in the draft's order, or `intro`. */
+  target: string;
+}
+
+/**
+ * An assistant's revision reply, in the revision reply format, for `target`
+ * in the latest draft: through the LLM gate once, against lore as it is now
+ * and the draft's order, then shown and written only when the pundit
+ * accepts, into the draft and into the LLM prose file as the assistant's. A
+ * decline or a failing reply writes nothing. No LLM provider is called, so
+ * nothing is spent and no LLM transcript is written.
+ */
+export async function assistantRevision(
+  workspaceDir: string,
+  file: string,
+  opts: AssistantRevisionOptions,
+): Promise<Exclude<RevisionResult, { outcome: "stopped" }>> {
+  const warn = warner(opts.onWarnings);
+  const { checked, names, persona, target } = await revisionTarget(
+    workspaceDir,
+    opts.target,
+    warn,
+  );
+  const reply = await readReply(file, "nothing was revised");
+  const sent = await checkedContext(checked, names, persona);
+  warn(sent.warnings);
+  const prose = await llmProseFile(checked);
+  const graded = gradedRevision(
+    sent.ctx,
+    sent.names,
+    { section: target.section, order: checked.order },
+    reply,
+  );
+  const { section } = target;
+  if ("declined" in graded) {
+    return { outcome: "declined", section, reason: graded.declined };
+  }
+  if ("failed" in graded) {
+    return {
+      outcome: "discarded",
+      section,
+      complaints: revisionComplaints(graded.failed),
+    };
+  }
+  return await confirmAndWrite(workspaceDir, opts, {
+    checked,
+    target,
+    text: graded.text,
+    prose,
+    by: "assistant",
+  });
 }
