@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import { isDeepStrictEqual } from "node:util";
 import {
   type CheckedDraft,
   checkDraft,
@@ -12,7 +11,7 @@ import { diff } from "./data-diff.ts";
 import type { Deps } from "./deps.ts";
 import { setFrontMatterValue } from "./front-matter.ts";
 import type { League } from "./league.ts";
-import { frozenCopy, parseRanking } from "./ranking-file.ts";
+import { frozenCopy, parseRanking, publishRecordOf } from "./ranking-file.ts";
 import { lastCompleteSnapshot } from "./refresh.ts";
 import { llmProseFile } from "./revise.ts";
 import type { Platform } from "./snapshot.ts";
@@ -133,19 +132,11 @@ async function publishStateOf(checked: CheckedDraft): Promise<PublishState> {
     "checked_at",
     meta.checked_at,
   );
-  const refrozen = frozenCopy(name, draft, {
-    edition: meta.edition ?? 1,
-    firstPublishedAt: meta.first_published_at ?? "",
-    blurbProblems: meta.blurb_problems ?? { hard: 0, soft: 0 },
-    logEntries: meta.log_entries ?? [],
-    ...(!isDeepStrictEqual(
-      meta.house_rule_outcomes,
-      checked.ranking.meta.house_rule_outcomes,
-    ) &&
-      meta.house_rule_outcomes && {
-        houseRuleOutcomes: meta.house_rule_outcomes,
-      }),
-  });
+  const refrozen = frozenCopy(
+    name,
+    draft,
+    publishRecordOf(meta, checked.ranking.meta),
+  );
   return refrozen === frozen ? "published" : "changed since publishing";
 }
 

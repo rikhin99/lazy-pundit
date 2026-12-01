@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   readFrontMatter,
@@ -261,6 +262,30 @@ export function frozenCopy(
         record.houseRuleOutcomes,
       )
     : withLog;
+}
+
+/**
+ * The publish record a frozen copy's front matter (`frozen`) holds, which
+ * `frozenCopy` wrote: the inverse of `frozenCopy`, beside the draft's front
+ * matter (`draft`). A line an older frozen copy lacks reads as a first publish
+ * at no recorded time, with no problems and no Log entries, and its house rule
+ * outcomes are kept only when they differ from the draft's.
+ */
+export function publishRecordOf(
+  frozen: RankingMeta,
+  draft: RankingMeta,
+): PublishRecord {
+  const outcomes = frozen.house_rule_outcomes;
+  return {
+    edition: frozen.edition ?? 1,
+    firstPublishedAt: frozen.first_published_at ?? "",
+    blurbProblems: frozen.blurb_problems ?? { hard: 0, soft: 0 },
+    logEntries: frozen.log_entries ?? [],
+    ...(outcomes &&
+      !isDeepStrictEqual(outcomes, draft.house_rule_outcomes) && {
+        houseRuleOutcomes: outcomes,
+      }),
+  };
 }
 
 /** What a new draft's sections hold: the week intro and each team's blurb. */

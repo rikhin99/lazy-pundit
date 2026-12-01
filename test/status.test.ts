@@ -205,6 +205,19 @@ describe("status", () => {
     expect((await status(dir, deps)).draft?.publishState).toBe("published");
   });
 
+  test("a draft published with Log entries shows published", async () => {
+    const { dir, deps } = await listed(8);
+    await writeLeagueFile(
+      dir,
+      `house-rules:\n${highScore("$10")}`,
+      "## Log\n- {week=7} Bo was fined for a late lineup.\n",
+    );
+    await draft(dir, deps);
+    await publish(dir, deps, { yes: true });
+
+    expect((await status(dir, deps)).draft?.publishState).toBe("published");
+  });
+
   test("a newer snapshot on disk with a data change says so, with no request made", async () => {
     const { dir, deps } = await listed(8);
     await draft(dir, deps);
