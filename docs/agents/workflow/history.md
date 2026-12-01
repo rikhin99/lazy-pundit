@@ -6,10 +6,12 @@ Each rule in `docs/agents/ticket-workflow.md` came from a ticket where its absen
 
 - #110 ran a live run and its fixes in one session and ended at 173k; a live run now ends at its results comment.
 - #55 and #60 were split, and each part still ended well over the 150k zone while paying for its own review and sweep.
+- In #162, reading the whole of `ticket-workflow.md` cost 7.6k; reading each step as you reach it costs a fraction of that.
 
 ## Step 1: glossary first
 
 - Grepping the whole glossary for the ticket's words cost #69 8k; `grep -n '^\*\*' GLOSSARY.md` lists the headings in about 1k.
+- In #162, the first 80 lines of `src/cli.ts`'s outline cost 5.8k, when only the `draft` and `revise` commands were needed.
 - In #136, two line-range reads of the glossary (73 and 17 lines) cost about 10k, and the build used three entries.
 - In #69, "player fact" was in the ticket's title and body, and step 1 reported no new noun until the standards review caught it.
 - In #61 part (a), `most-bench-points` carried the _Avoid_ term "bench points" into `league.md`; `test/glossary-terms.test.ts` checks dashed values too.
@@ -25,6 +27,7 @@ Each rule in `docs/agents/ticket-workflow.md` came from a ticket where its absen
 
 ## Step 2: build and review
 
+- In #162 the LLM prose file's schema changed twice to get past `glossary-terms` (`z.templateLiteral` holds "template"). `format-versions` wasn't among the tests run while building, so the pre-commit hook caught the changed hash after both reviews.
 - In #50 part (a), twelve guessed team names took a red run to correct. In #50 part (b), a guessed problems heading ("1 soft problem:" for "Problems: 0 hard, 1 soft") and guessed week-1 lines took two more.
 - In #130 a guard's mutation listed 42 red tests, 5.4k, without the `-t` name.
 - In #125 the formatter had rewrapped `LOSS_VERB`, and an `<old>` copied from the edit matched nothing.
