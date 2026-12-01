@@ -36,6 +36,7 @@ import {
 } from "./lore.ts";
 import { type Persona, personaFromRecord } from "./persona.ts";
 import type { DraftProse, TeamEntry } from "./ranking-file.ts";
+import { lastCompleteSnapshot } from "./refresh.ts";
 import {
   REVISION_SYSTEM,
   type RevisionRequest,
@@ -198,6 +199,25 @@ export function warner(
   };
 }
 
+/**
+ * Refuses, with `Refusal`, a latest draft of `week` when the last complete
+ * snapshot on disk has a newer scored week, so nothing written for an
+ * assistant or a revision goes into an older week's draft. Nothing is fetched.
+ */
+export async function refuseOlderDraft(
+  workspaceDir: string,
+  week: number,
+  Refusal: new (message: string) => Error,
+): Promise<void> {
+  const last = await lastCompleteSnapshot(await readWorkspace(workspaceDir));
+  const scored = last?.league.lastScoredWeek;
+  if (scored !== undefined && scored > week) {
+    throw new Refusal(
+      `The latest draft is week ${week}, but week ${scored} is scored. Run \`lazy-pundit draft\` for week ${scored} first.`,
+    );
+  }
+}
+
 /** The latest draft, checked, and the section a revision's target names in it. */
 export interface RevisionTarget {
   checked: CheckedDraft;
@@ -210,7 +230,8 @@ export interface RevisionTarget {
 /**
  * The latest draft, checked without auto-tags, and the section `target`
  * names in it, after every refusal a revision makes before its key: a
- * `{local}`, week 0, a target naming no team or two, and an intro the
+ * `{local}`, week 0, a draft older than the last scored week on disk, a
+ * target naming no team or two, and an intro the
  * recorded persona turns off or the draft lacks.
  */
 export async function revisionTarget(
@@ -226,6 +247,7 @@ export async function revisionTarget(
       "A preseason draft takes no LLM text, so revise can't be used until week 1 is scored.",
     );
   }
+  await refuseOlderDraft(workspaceDir, checked.week, RevisionRefusal);
   // The clashes are in checked.warnings already.
   const names = validatorNames(
     checked.lore,

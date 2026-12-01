@@ -13,13 +13,22 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { expect, test } from "vitest";
-import { draft, publish, renderStatsTable, statsTable } from "../src/index.ts";
+import {
+  check,
+  draft,
+  handIn,
+  publish,
+  renderStatsTable,
+  statsTable,
+} from "../src/index.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
 import {
+  draftAndProse,
   FEAR_THE_TURTLE_ID,
   FIXTURES,
   fearTheTurtle,
   frontMatter,
+  newerSnapshot,
   patchingTransport,
   preseasonReplay,
   rankingsDir,
@@ -399,10 +408,8 @@ test("revise with no key, or a target no team matches, prints the refusal, fails
   expect(await readFile(path, "utf8")).toBe(before);
 });
 
-test("revise at the spend cap prints the stop with its fix on a line of its own, fails and writes nothing", async () => {
-  const { dir, deps } = await fearTheTurtle(8);
-  const { path } = await draft(dir, deps);
-  const before = await readFile(path, "utf8");
+/** A temp home whose spend.yaml has this month at the $5 cap, so no LLM call is made. */
+async function homeAtCap(): Promise<string> {
   const home = await mkdtemp(join(tmpdir(), "lazy-pundit-home-"));
   await mkdir(join(home, ".config", "lazy-pundit"), { recursive: true });
   // The CLI's clock is the real one, so this month is at the $5 cap.
@@ -412,6 +419,14 @@ test("revise at the spend cap prints the stop with its fix on a line of its own,
     join(home, ".config", "lazy-pundit", "spend.yaml"),
     `format: 1\nmonths:\n  ${month}: 5\n`,
   );
+  return home;
+}
+
+test("revise at the spend cap prints the stop with its fix on a line of its own, fails and writes nothing", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  const { path } = await draft(dir, deps);
+  const before = await readFile(path, "utf8");
+  const home = await homeAtCap();
 
   const { code, stdout } = await cli(dir, ["revise", "1", "x"], "", home, {
     ANTHROPIC_API_KEY: "sk-ant-api03-test-key",
@@ -422,6 +437,52 @@ test("revise at the spend cap prints the stop with its fix on a line of its own,
     /^The next LLM call could cost up to \$\d+\.\d\d, and \$5\.00 of this month's \$5\.00 spend cap is spent, so it wasn't made: raise the cap with lazy-pundit setup cap, or wait for next month\.\nThe revision stopped, so the draft is unchanged\.\n$/,
   );
   expect(await readFile(path, "utf8")).toBe(before);
+});
+
+/** Week 8 drafted, a section handed in so its LLM prose file exists, then week 10 scored. */
+async function olderDraft() {
+  const { dir, deps } = await fearTheTurtle(8);
+  const { path } = await draft(dir, deps);
+  await writeFile(join(dir, "reply.md"), `## {team=sleeper:9}\nA blurb.\n`);
+  await handIn(dir, join(dir, "reply.md"));
+  await newerSnapshot(dir, deps);
+  return { dir, deps, path };
+}
+
+test("prompt, draft --from and every revise path refuse a draft older than the last scored week, writing nothing", async () => {
+  const { dir, path } = await olderDraft();
+  const before = await draftAndProse(path);
+  // At the spend cap, so a provider revise that got past the refusal would
+  // stop before any call.
+  const home = await homeAtCap();
+  const keyed = { ANTHROPIC_API_KEY: "sk-ant-api03-test-key" };
+
+  const runs = [
+    await cli(dir, ["prompt"]),
+    await cli(dir, ["draft", "--from", "reply.md"]),
+    await cli(dir, ["revise", "1", "make it meaner"], "", home, keyed),
+    await cli(dir, ["revise", "1", "make it meaner", "--prompt"]),
+    await cli(dir, ["revise", "1", "--from", "reply.md", "--yes"]),
+  ];
+
+  const refused = {
+    code: 1,
+    stdout: "",
+    stderr:
+      "The latest draft is week 8, but week 10 is scored. Run `lazy-pundit draft` for week 10 first.\n",
+  };
+  expect(runs).toEqual(runs.map(() => refused));
+  expect(await draftAndProse(path)).toEqual(before);
+});
+
+test("check and publish still work on a draft older than the last scored week", async () => {
+  const { dir, deps, path } = await olderDraft();
+
+  const checked = await check(dir);
+  const published = await publish(dir, deps);
+
+  expect(checked.path).toBe(path);
+  expect(published.week).toBe(8);
 });
 
 test("revise --from with no terminal writes nothing without --yes, and writes a passing revision with it", async () => {

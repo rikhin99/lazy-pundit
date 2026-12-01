@@ -27,6 +27,7 @@ import {
   llmProseFile,
   type ReviseOptions,
   type RevisionResult,
+  refuseOlderDraft,
   revisionRequest,
   revisionTarget,
   type Target,
@@ -320,7 +321,8 @@ function tagOf(key: SectionKey): string {
 /**
  * The latest draft, checked without auto-tags, and its context with lore as
  * it is now and the draft's recorded persona. A `{local}` lore entry and a
- * preseason draft are refused before anything else.
+ * preseason draft are refused before anything else, then a draft older than
+ * the last scored week on disk.
  */
 async function assistantContext(
   workspaceDir: string,
@@ -335,6 +337,7 @@ async function assistantContext(
       "A preseason draft takes no LLM text, so an assistant can't write it until week 1 is scored.",
     );
   }
+  await refuseOlderDraft(workspaceDir, checked.week, AssistantRefusal);
   // The clashes are in checked.warnings already.
   const names = validatorNames(
     checked.lore,
