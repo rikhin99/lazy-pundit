@@ -67,6 +67,10 @@ const REFUSED: Record<string, object> = {
     tool_name: "Bash",
     tool_input: { command: "git status; echo =====; git log -1" },
   },
+  "biome-format.sh": {
+    tool_name: "Bash",
+    tool_input: { command: "npx prettier --write src/cli.ts" },
+  },
   "plain-prose-reminder.sh": {
     tool_name: "Edit",
     session_id: `refused-${basename(TMP)}`,
@@ -202,6 +206,53 @@ describe("the repo's hooks", () => {
     ["npm run -s format && npx vitest run test/a.test.ts", 0],
   ])("mutate-one.sh on %s exits %i", (command, status) => {
     expect(runHook("mutate-one.sh", command).status).toBe(status);
+  });
+
+  // In #176's retro `npx prettier --write` downloaded Prettier to format a
+  // file; the repo formats with Biome.
+  test.each([
+    ["npx prettier --write scripts/mutate.ts", 2],
+    ["npx -y prettier@3 --check .", 2],
+    ["npx --yes -- prettier x.ts", 2],
+    ["npm exec prettier x.ts", 2],
+    ["npm x -- prettier x.ts", 2],
+    ["pnpm dlx prettier x.ts", 2],
+    ["yarn dlx prettier x.ts", 2],
+    ["bunx prettier x.ts", 2],
+    ["prettier --write x.ts", 2],
+    ["./node_modules/.bin/prettier x.ts", 2],
+    ["git status && npx prettier --write x.ts", 2],
+    ["git status; prettier x.ts", 2],
+    ["git status\nnpx prettier x.ts", 2],
+    ["echo $(npx prettier --version)", 2],
+    ["ls | xargs prettier --write", 2],
+    ["env CI=1 npx prettier x.ts", 2],
+    ["npm run -s format", 0],
+    ["npx biome check --write .", 0],
+    ["grep -rn prettier docs/agents", 0],
+    ["git commit -F /tmp/msg.txt", 0],
+    ["npm ls prettier", 0],
+    // Its review: forms that run it, and text that only names it.
+    ["CI=1 npx prettier --write x.ts", 2],
+    ["pnpm prettier x.ts", 2],
+    ["yarn prettier x.ts", 2],
+    ["bun x prettier x.ts", 2],
+    ["git ls-files | xargs -n 1 npx prettier --write", 2],
+    ["find src -name '*.ts' -exec npx prettier --write {} +", 2],
+    ["timeout 60 npx prettier x.ts", 2],
+    ["if true; then npx prettier x.ts; fi", 2],
+    ["{ npx prettier x.ts; }", 2],
+    ["! npx prettier --check x.ts", 2],
+    ['git commit -m "Retro: `npx prettier` ran"', 2],
+    ['echo "$(npx prettier --version)"', 2],
+    ["sh <<EOF\nnpx prettier x.ts\nEOF", 2],
+    ["git commit -m 'Retro: `npx prettier --write` downloaded it'", 0],
+    ['git commit -m "Use Biome; prettier rewraps differently"', 0],
+    ["gh pr create --body-file - <<'EOF'\nprettier was used\nEOF", 0],
+    ["grep -rnE '(prettier|biome)' docs", 0],
+    ["command -v prettier", 0],
+  ])("biome-format.sh on %s exits %i", (command, status) => {
+    expect(runHook("biome-format.sh", command).status).toBe(status);
   });
 
   // In #96 a tester's name turned up in issue edit history and main's history.
