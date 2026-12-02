@@ -51,6 +51,10 @@ const REFUSED: Record<string, object> = {
     tool_name: "Read",
     tool_input: { file_path: join(ROOT, "GLOSSARY.md") },
   },
+  "docs-by-section.sh": {
+    tool_name: "Bash",
+    tool_input: { command: "command cat docs/agents/ticket-workflow.md" },
+  },
   "denylist-gh.sh": {
     tool_name: "Bash",
     tool_input: { command: "gh issue comment 96 --body 'Zorblax won'" },
@@ -78,24 +82,57 @@ const REFUSED: Record<string, object> = {
   },
 };
 
+/** The brief-aware ticket query of `ticket-workflow.md`'s step 1. */
+const BRIEF_QUERY =
+  '(.comments | map(.body)) as $c | ($c | map(test("## Agent Brief")) | rindex(true)) as $i | .title, (if $i then (.body | split("## Input from")[0]) else .body end), $c[($i // -1):][]';
+
 /**
  * Runs a hook as the harness does, on a Bash command, from the repo root.
- * `cwd` is the Bash call's folder, sent in the input; `home` is its `HOME`.
+ * `cwd` is the Bash call's folder, sent in the input; `home` is its `HOME`;
+ * `agentId` marks a subagent's call, as the harness does.
  */
 function runHook(
   hook: string,
   command: string,
   denylist = DENYLIST,
-  { cwd, home }: { cwd?: string; home?: string } = {},
+  {
+    cwd,
+    home,
+    agentId,
+  }: { cwd?: string; home?: string; agentId?: string } = {},
 ) {
   return spawnSync(join(ROOT, ".claude", "hooks", hook), {
-    input: JSON.stringify({ tool_name: "Bash", cwd, tool_input: { command } }),
+    input: JSON.stringify({
+      tool_name: "Bash",
+      cwd,
+      agent_id: agentId,
+      tool_input: { command },
+    }),
     env: {
       ...process.env,
       CLAUDE_PROJECT_DIR: ROOT,
       DENYLIST: denylist,
       ...(home ? { HOME: home } : {}),
     },
+    encoding: "utf8",
+  });
+}
+
+/** Runs a hook on a Read of `path` (from the repo root), as the harness does. */
+function runRead(
+  hook: string,
+  path: string,
+  range: { offset?: number; limit?: number } = {},
+  agentId?: string,
+) {
+  return spawnSync(join(ROOT, ".claude", "hooks", hook), {
+    input: JSON.stringify({
+      tool_name: "Read",
+      agent_id: agentId,
+      // As given, not normalized: a `..` in the path stays in it.
+      tool_input: { file_path: `${ROOT}/${path}`, ...range },
+    }),
+    env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT },
     encoding: "utf8",
   });
 }
@@ -184,13 +221,235 @@ describe("the repo's hooks", () => {
     ["gh issue view 66 2>&1 > /tmp/66.md && gh issue view 64 2>&1", 2],
     // In #123 a ticket's whole thread came in as JSON (7.2k with the workflow).
     ["gh issue view 123 --json title,body,labels,comments", 2],
+    // In #171 a hand-written query printed the body's Input sections, which
+    // the Agent Brief supersedes; `npm run -s ticket` prints it as step 1 asks.
     [
       "gh issue view 123 --json title,body,comments --jq '.title, .body, (.comments[-1].body // \"\")'",
+      2,
+    ],
+    ["gh issue view 123 --json body,labels", 2],
+    ["gh issue view 171 --json title,body,labels --jq .body", 2],
+    ["gh issue view 171", 2],
+    ["gh issue view 171 --comments > /dev/stdout", 2],
+    ["gh issue view 171 --json body -q .body", 2],
+    ["gh issue view 171 --json=body --jq .body", 2],
+    ["gh issue view --json body 171", 2],
+    ["gh -R rikhin99/lazy-pundit issue view 171 --json body", 2],
+    ["gh issue view 171 --repo rikhin99/lazy-pundit --json comments", 2],
+    ["gh issue view 171 --json body | jq -r .body", 2],
+    ["gh issue view 171 --json body --jq .body | tee b.md", 2],
+    ["gh issue view 171 --json body 2>&1 | head -40", 2],
+    ['echo "$(gh issue view 171 --json body --jq .body)"', 2],
+    ["git status; gh issue view 171 --json body --jq .body", 2],
+    ["gh issue view https://github.com/o/r/issues/171 --json body", 2],
+    ["gh api repos/rikhin99/lazy-pundit/issues/171", 2],
+    ["gh api repos/rikhin99/lazy-pundit/issues/171/comments", 2],
+    ["gh api repos/o/r/issues/171 --jq .body", 2],
+    ["gh issue view 171 --json labels,state", 0],
+    ["gh issue view 171 --json title,body,comments > f.json", 0],
+    ["gh issue view 171 --json body --jq .body > /tmp/171.md 2>&1", 0],
+    ["gh issue view 171 --json body | jq -r .body > b.md", 0],
+    ["gh issue view 171 --web", 0],
+    ["gh issue view 171 --json comments --jq '.comments[-1].body'", 0],
+    ["gh issue view 171 --json comments --jq '.comments[2].body'", 0],
+    [
+      "gh api -H 'Cache-Control: no-cache' repos/o/r/issues/171 --jq .issue_dependencies_summary.blocked_by",
       0,
     ],
-    ["gh issue view 123 --json body,labels", 0],
+    ["gh issue view 171 --json blockedBy --jq '[.blockedBy.nodes[]]'", 0],
+    ["gh pr view 42 --json title", 0],
+    // From #179's spec review: text that isn't run, spacing and quoting.
+    ['git commit -m "Refuse gh issue view 171 --json body"', 0],
+    ["echo 'gh issue view 171; gh api repos/o/r/issues/171'", 0],
+    [
+      'gh issue create --title "gh issue view 1 prints the body" --body-file f.md',
+      0,
+    ],
+    ["gh issue view 171 --json  body", 2],
+    ["gh api repos/o/r/issues/171 --jq '.title, .body'", 2],
+    ['gh api repos/o/r/issues/171 -q ".title,.body"', 2],
+    ['gh issue view 171 --json comments --jq ".comments[-1].body"', 0],
+    ["gh issue view 171 --json title,body --jq .title", 0],
+    ["gh issue view 171 --json title,body --jq '.title, .body'", 2],
+    ["gh issue view 171 --json body --jq .", 2],
+    ['echo "$(gh issue view 171 --json body)"', 2],
+    ["gh api --method POST repos/o/r/issues/171/comments -f body=hi", 0],
+    ["gh api -X PATCH repos/o/r/issues/171 -f body=hi", 0],
+    ["gh api repos/o/r/issues/171/comments -F body=@f.md", 0],
+    ["npm run -s ticket -- 171", 0],
+    [`gh issue view 171 --json title,body,comments --jq '${BRIEF_QUERY}'`, 0],
   ])("ticket-brief.sh on %s exits %i", (command, status) => {
     expect(runHook("ticket-brief.sh", command).status).toBe(status);
+  });
+
+  // The sweep and the briefs read tickets on purpose (#179).
+  test.each([
+    "gh issue view 171",
+    "gh issue view 171 --json body --jq .body",
+    "gh api repos/o/r/issues/171",
+  ])("ticket-brief.sh lets a subagent run %s", (command) => {
+    expect(
+      runHook("ticket-brief.sh", command, DENYLIST, { agentId: "a1" }).status,
+    ).toBe(0);
+  });
+
+  test("ticket-brief.sh names the ticket script", () => {
+    for (const command of [
+      "gh issue view 171",
+      "gh issue view 171 --comments",
+      "gh issue view 123 --json title,body,labels,comments",
+    ]) {
+      expect(runHook("ticket-brief.sh", command).stderr).toContain(
+        "npm run -s ticket -- <n>",
+      );
+    }
+  });
+
+  // Six whole reads of ticket-workflow.md (#162 to #177) and #171's glossary
+  // line range (+3.3k): step 1 rules out both.
+  test.each([
+    ["command cat docs/agents/ticket-workflow.md", 2],
+    ["cat docs/agents/ticket-workflow.md", 2],
+    ["bat docs/agents/ticket-workflow.md", 2],
+    ["less docs/agents/ticket-workflow.md", 2],
+    ["head -80 docs/agents/ticket-workflow.md", 2],
+    ["tail -n 40 docs/agents/ticket-workflow.md", 2],
+    ["git status && cat docs/agents/ticket-workflow.md | grep -n x", 2],
+    ["cat < docs/agents/ticket-workflow.md", 2],
+    ["cd docs/agents && cat ticket-workflow.md", 2],
+    ["cat docs/agents/ticket-*.md", 2],
+    ["nl docs/agents/ticket-workflow.md", 2],
+    ["awk 1 docs/agents/ticket-workflow.md", 2],
+    ["sed -n p docs/agents/ticket-workflow.md", 2],
+    ["sed '' docs/agents/ticket-workflow.md", 2],
+    ["grep '' docs/agents/ticket-workflow.md", 2],
+    ["grep -n . docs/agents/ticket-workflow.md", 2],
+    ["sed -n '/^## 2\\./,/^## 3\\./p' docs/agents/ticket-workflow.md", 0],
+    ["grep -n '^## ' docs/agents/ticket-workflow.md", 0],
+    ["sed -n 1,999p docs/agents/sweep.md", 0],
+    ["sed -n 294,350p GLOSSARY.md", 2],
+    ["sed -n '294,350p' GLOSSARY.md", 2],
+    ["sed -ne 294,350p GLOSSARY.md", 2],
+    ['sed -n -e "294p" GLOSSARY.md', 2],
+    ["sed -n 294,350p < GLOSSARY.md", 2],
+    ["head -60 GLOSSARY.md", 2],
+    ["tail -n +294 GLOSSARY.md", 2],
+    ["awk 'NR>=294 && NR<=350' GLOSSARY.md", 2],
+    ["command cat GLOSSARY.md", 2],
+    ["bat GLOSSARY.md", 2],
+    ["grep -n '' GLOSSARY.md | sed -n 294,350p", 2],
+    ["grep -n -A2 '^\\*\\*Award\\*\\*' GLOSSARY.md", 0],
+    ["grep -n '^\\*\\*' GLOSSARY.md", 0],
+    ["grep -n -i '^_Avoid_:.*\\bwriter\\b' GLOSSARY.md", 0],
+    ["git diff GLOSSARY.md", 0],
+    // From #179's spec review: what runs a command, and other readers.
+    ["FOO=1 cat docs/agents/ticket-workflow.md", 2],
+    ["timeout 5 cat docs/agents/ticket-workflow.md", 2],
+    ["/bin/cat docs/agents/ticket-workflow.md", 2],
+    ["\\cat docs/agents/ticket-workflow.md", 2],
+    ["echo $(cat docs/agents/ticket-workflow.md)", 2],
+    ["nice -n 5 head -80 docs/agents/ticket-workflow.md", 2],
+    ["tr a a < docs/agents/ticket-workflow.md", 2],
+    ["cut -c1-9999 docs/agents/ticket-workflow.md", 2],
+    ["paste docs/agents/ticket-workflow.md", 2],
+    ["grep -v zzzz docs/agents/ticket-workflow.md", 2],
+    ['rg "" GLOSSARY.md', 2],
+    ["rg -n -A2 '^\\*\\*Award\\*\\*' GLOSSARY.md", 0],
+    ["git commit -m 'Read GLOSSARY.md, never sed -n 1,9p GLOSSARY.md'", 0],
+    // An in-place edit isn't a read; edit-with-edit.sh speaks to it.
+    ["sed -i '' -e 's/a/b/' GLOSSARY.md", 0],
+    ["printf 'x\\n' >> GLOSSARY.md", 0],
+  ])("docs-by-section.sh on %s exits %i", (command, status) => {
+    expect(runHook("docs-by-section.sh", command).status).toBe(status);
+  });
+
+  test.each([
+    ["docs/agents/ticket-workflow.md", {}, 2],
+    ["docs/agents/ticket-workflow.md", { offset: 7 }, 2],
+    ["docs/agents/ticket-workflow.md", { offset: 7, limit: 16 }, 0],
+    ["GLOSSARY.md", { offset: 294, limit: 56 }, 2],
+    ["GLOSSARY.md", { offset: 294 }, 2],
+    ["GLOSSARY.md", { limit: 40 }, 2],
+    ["GLOSSARY.md", { offset: 294, limit: 1 }, 0],
+    ["docs/agents/module-map.md", { offset: 18, limit: 9 }, 2],
+    ["docs/agents/module-map.md", { offset: 18 }, 2],
+    ["docs/agents/module-map.md", { offset: 18, limit: 1 }, 0],
+    ["docs/agents/sweep.md", { offset: 18, limit: 9 }, 0],
+    ["docs/agents/ticket-workflow.md", { limit: 2000 }, 2],
+    [
+      "docs/agents/ticket-workflow.md",
+      {
+        offset: 1,
+        limit: readFileSync(
+          join(ROOT, "docs/agents/ticket-workflow.md"),
+          "utf8",
+        )
+          .trimEnd()
+          .split("\n").length,
+      },
+      2,
+    ],
+    ["docs/agents/../agents/ticket-workflow.md", {}, 2],
+    ["docs/agents/../agents/module-map.md", { offset: 18, limit: 9 }, 2],
+  ])(
+    "docs-by-section.sh on a Read of %s with %o exits %i",
+    (path, range, status) => {
+      expect(runRead("docs-by-section.sh", path, range).status).toBe(status);
+    },
+  );
+
+  test("docs-by-section.sh lets a subagent read them whole", () => {
+    expect(
+      runRead(
+        "docs-by-section.sh",
+        "GLOSSARY.md",
+        { offset: 294, limit: 56 },
+        "a1",
+      ).status,
+    ).toBe(0);
+    expect(
+      runRead("docs-by-section.sh", "docs/agents/ticket-workflow.md", {}, "a1")
+        .status,
+    ).toBe(0);
+    expect(
+      runHook("docs-by-section.sh", "sed -n 294,350p GLOSSARY.md", DENYLIST, {
+        agentId: "a1",
+      }).status,
+    ).toBe(0);
+  });
+
+  test("docs-by-section.sh names the form to use", () => {
+    expect(
+      runHook(
+        "docs-by-section.sh",
+        "command cat docs/agents/ticket-workflow.md",
+      ).stderr,
+    ).toContain(
+      "sed -n '/^## 2\\./,/^## 3\\./p' docs/agents/ticket-workflow.md",
+    );
+    expect(
+      runRead("docs-by-section.sh", "docs/agents/ticket-workflow.md").stderr,
+    ).toContain(
+      "sed -n '/^## 2\\./,/^## 3\\./p' docs/agents/ticket-workflow.md",
+    );
+    for (const stderr of [
+      runHook("docs-by-section.sh", "sed -n 294,350p GLOSSARY.md").stderr,
+      runRead("docs-by-section.sh", "GLOSSARY.md", { offset: 294, limit: 56 })
+        .stderr,
+      runRead("read-by-outline.sh", "GLOSSARY.md").stderr,
+    ]) {
+      expect(stderr).toContain("grep -n -A2 '^\\*\\*<Term>\\*\\*' GLOSSARY.md");
+      expect(stderr).toContain("grep -n '^\\*\\*' GLOSSARY.md");
+      expect(stderr).not.toContain("sed -n a,bp");
+    }
+    expect(
+      runRead("docs-by-section.sh", "docs/agents/module-map.md", {
+        offset: 18,
+        limit: 9,
+      }).stderr,
+    ).toContain(
+      "grep -n -i -E '<names>' docs/agents/module-map.md | cut -c1-200",
+    );
   });
 
   // In #120 an `echo ===` between two mutate calls stopped the second. In #93

@@ -45,7 +45,8 @@
     "install:smoke": "bash scripts/install-smoke.sh",
     "claims:diff": "node scripts/claims-diff.ts",
     "tty": "python3 -I scripts/tty-run.py",
-    "flake": "node scripts/flake.ts"
+    "flake": "node scripts/flake.ts",
+    "ticket": "node scripts/ticket.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.4",
