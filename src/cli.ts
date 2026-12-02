@@ -662,7 +662,7 @@ program
   )
   .option(
     "--all",
-    "Publish every league config.yaml lists whose latest draft isn't published or changed since, after one question; a league that would ask first is held back. The clipboard is left alone.",
+    "Publish every league config.yaml lists whose latest draft isn't published, was changed since, or is missing a published file (then only the missing files are written, keeping the edition), after one question; a league that would ask first is held back. The clipboard is left alone.",
   )
   .action(async (opts: { yes?: boolean; all?: boolean }) => {
     if (opts.all) return publishEveryLeague(opts.yes ?? false);
@@ -694,10 +694,15 @@ program
       ? result.problems.filter((p) => p.severity === "soft")
       : result.problems;
     if (left.length > 0) report(left);
-    console.log(`Published week ${result.week}:`);
-    console.log(`  ${shown(result.publishedPath)}`);
-    console.log(`  ${shown(result.textPath)}`);
-    for (const path of result.stylePaths) console.log(`  ${shown(path)}`);
+    if (result.keptEdition !== undefined) {
+      console.log(
+        `Week ${result.week} stays edition ${result.keptEdition}; wrote its missing files:`,
+      );
+    } else {
+      console.log(`Published week ${result.week}:`);
+      console.log(`  ${shown(result.publishedPath)}`);
+    }
+    for (const path of result.written) console.log(`  ${shown(path)}`);
     console.log(
       "Open a style page in a browser to screenshot it for the league chat.",
     );
@@ -758,11 +763,13 @@ async function publishEveryLeague(yes: boolean): Promise<void> {
         console.error(`${MARKS.fail} ${outcome.slug}: ${outcome.reason}`);
         return;
       }
-      const { week, textPath, stylePaths } = outcome.result;
-      console.log(`Published ${outcome.slug} week ${week}:`);
-      for (const path of [textPath, ...stylePaths]) {
-        console.log(`  ${shown(path)}`);
-      }
+      const { week, written, keptEdition } = outcome.result;
+      console.log(
+        keptEdition !== undefined
+          ? `Wrote ${outcome.slug} week ${week}'s missing files, keeping edition ${keptEdition}:`
+          : `Published ${outcome.slug} week ${week}:`,
+      );
+      for (const path of written) console.log(`  ${shown(path)}`);
     },
     showPath: shown,
   });

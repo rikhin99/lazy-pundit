@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -9,7 +9,11 @@ import {
 } from "./check.ts";
 import type { Deps } from "./deps.ts";
 import { list } from "./evidence-pack.ts";
-import { rawFrontMatterValue, WorkspaceFileError } from "./front-matter.ts";
+import {
+  rawFrontMatterValue,
+  setFrontMatterValue,
+  WorkspaceFileError,
+} from "./front-matter.ts";
 import type { PersonaRecord } from "./persona.ts";
 import { renderPlainText } from "./plain-text.ts";
 import {
@@ -17,6 +21,7 @@ import {
   lastPublished,
   type PublishRecord,
   parseRanking,
+  publishRecordOf,
   type RankingMeta,
 } from "./ranking-file.ts";
 import { freshDataWarnings } from "./refresh.ts";
@@ -70,6 +75,17 @@ export type PublishResult =
       textPath: string;
       /** Each publish style's page: `week-NN.tabloid.html`, then `week-NN.broadcast.html`. */
       stylePaths: string[];
+      /**
+       * Each published output this publish wrote, in that order: all of them,
+       * or, keeping the edition, only those that were missing.
+       */
+      written: string[];
+      /**
+       * The frozen copy's edition, when the week was published, outputs
+       * missing: the frozen copy was left as it was, and only the missing
+       * published outputs were written.
+       */
+      keptEdition?: number;
       /** The plain text, as written and copied. */
       text: string;
       /** Whether the text reached a clipboard. */
@@ -145,6 +161,12 @@ export interface PreparedPublish {
   preseasonNote?: string;
   /** The week's own frozen copy, before this publish. */
   ownCopy: LastEdition | undefined;
+  /**
+   * The published outputs that aren't there, by file name, when the week is
+   * published, outputs missing: publishing it writes only these and keeps
+   * the frozen copy.
+   */
+  missing?: Set<string>;
 }
 
 /**
@@ -164,6 +186,9 @@ export async function preparePublish(
     ...(ownCopy?.warnings ?? []),
   ];
   const preseasonNote = preseasonNoteOf(checked);
+  // A frozen copy that can't be read is replaced, so only one that can be is
+  // compared.
+  const { missing } = ownCopy?.meta !== undefined ? await stateOf(checked) : {};
   return {
     checked,
     week: checked.week,
@@ -172,7 +197,94 @@ export async function preparePublish(
     warnings,
     ownCopy,
     ...(preseasonNote && { preseasonNote }),
+    ...(missing && { missing }),
   };
+}
+
+/** Where a ranking week's draft stands against its frozen copy. */
+export type PublishState =
+  | "published"
+  | "published, outputs missing"
+  | "changed since publishing"
+  | "not published";
+
+/**
+ * The draft against its week's frozen copy: published when freezing the draft
+ * as it stands, with that copy's publish record, gives that copy back, and
+ * published, outputs missing when a published output isn't there as a file
+ * too. A refresh that found no change moves only `checked_at`, so that line
+ * isn't compared.
+ */
+export async function publishStateOf(
+  checked: CheckedDraft,
+): Promise<PublishState> {
+  return (await stateOf(checked)).state;
+}
+
+/**
+ * `publishStateOf`'s state, with the missing published outputs by file name
+ * when it is published, outputs missing.
+ */
+async function stateOf(
+  checked: CheckedDraft,
+): Promise<{ state: PublishState; missing?: Set<string> }> {
+  const name = `${checked.stem}.published.md`;
+  const frozen = await readIfThere(join(checked.dir, name));
+  if (frozen === undefined) return { state: "not published" };
+  const { meta } = parseRanking(name, frozen);
+  const draft = setFrontMatterValue(
+    name,
+    checked.text,
+    "checked_at",
+    meta.checked_at,
+  );
+  const refrozen = frozenCopy(
+    name,
+    draft,
+    publishRecordOf(meta, checked.ranking.meta),
+  );
+  if (refrozen !== frozen) return { state: "changed since publishing" };
+  const missing = await missingOutputs(checked);
+  return missing.size > 0
+    ? { state: "published, outputs missing", missing }
+    : { state: "published" };
+}
+
+/**
+ * The checked draft's published outputs, by file name, that aren't there as a
+ * file: a folder in the way counts as missing.
+ */
+async function missingOutputs({
+  dir,
+  stem,
+}: CheckedDraft): Promise<Set<string>> {
+  const files = [
+    `${stem}.txt`,
+    ...PUBLISH_STYLES.map(([, file]) => `${stem}.${file}.html`),
+  ];
+  const missing = new Set<string>();
+  for (const file of files) {
+    if (!(await isFile(join(dir, file)))) missing.add(file);
+  }
+  return missing;
+}
+
+async function isFile(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isFile();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw err;
+  }
+}
+
+async function readIfThere(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw err;
+  }
 }
 
 /**
@@ -208,6 +320,7 @@ export async function writePublished(
     problems,
     warnings,
     preseasonNote,
+    missing,
   }: PreparedPublish,
   deps: Deps,
   {
@@ -227,42 +340,60 @@ export async function writePublished(
     checked.order,
     checked.baseline,
   );
-  const pages = stylePages(stem, checked);
-  const record = publishRecord(ownCopy, checked, deps.clock.now());
-  try {
-    await writeWorkspaceFile(
-      publishedPath,
-      frozenCopy(name, checked.text, record),
-    );
-  } catch (cause) {
-    // A frozen copy this build can't read back is a bug, not a write to clear.
-    if (!(cause as NodeJS.ErrnoException).code) throw cause;
-    const { why, fix } = unwritable(cause);
-    throw new PublishWriteError(
-      `Week ${week} wasn't published: couldn't write its frozen copy to ${shown(publishedPath)}: ${why}. Nothing else was written or copied. ${fix}, then run \`lazy-pundit publish\` again in the league's workspace.`,
-      { cause },
-    );
+  // A week published, outputs missing keeps its frozen copy and edition, and
+  // writes only what's missing.
+  const kept = missing !== undefined && ownCopy !== undefined;
+  const wanted = (file: string) => !kept || missing.has(file);
+  const allPages = stylePages(stem, checked);
+  const pages = allPages.filter(([, file]) => wanted(file));
+  let edition: number;
+  if (kept) {
+    edition = ownCopy.edition;
+  } else {
+    const record = publishRecord(ownCopy, checked, deps.clock.now());
+    edition = record.edition;
+    try {
+      await writeWorkspaceFile(
+        publishedPath,
+        frozenCopy(name, checked.text, record),
+      );
+    } catch (cause) {
+      // A frozen copy this build can't read back is a bug, not a write to clear.
+      if (!(cause as NodeJS.ErrnoException).code) throw cause;
+      const { why, fix } = unwritable(cause);
+      throw new PublishWriteError(
+        `Week ${week} wasn't published: couldn't write its frozen copy to ${shown(publishedPath)}: ${why}. Nothing else was written or copied. ${fix}, then run \`lazy-pundit publish\` again in the league's workspace.`,
+        { cause },
+      );
+    }
   }
   // From here the week is published, so an output that can't be written ends
-  // on a message saying what was done and how to publish again.
-  const unwritten = (failure: Omit<UnwrittenOutput, "week" | "edition">) =>
+  // on a message saying what was done and how to write what's missing.
+  const unwritten = (
+    failure: Omit<UnwrittenOutput, "week" | "edition" | "kept">,
+  ) =>
     new PublishWriteError(
-      unwrittenMessage({ week, edition: record.edition, ...failure }),
+      unwrittenMessage({ week, edition, kept, ...failure }),
       { cause: failure.cause },
     );
   const textPath = join(dir, `${stem}.txt`);
-  try {
-    await writeOutput(textPath, text);
-  } catch (cause) {
-    throw unwritten({
-      done: "",
-      what: "its text",
-      path: shown(textPath),
-      cause,
-      notDone: copy
-        ? "The text wasn't copied, and no style page was written."
-        : "No style page was written.",
-    });
+  const writesText = wanted(`${stem}.txt`);
+  if (writesText) {
+    try {
+      await writeOutput(textPath, text);
+    } catch (cause) {
+      const notDone = [
+        ...(copy ? ["the text wasn't copied"] : []),
+        ...(pages.length > 0 ? ["no style page was written"] : []),
+      ].join(", and ");
+      throw unwritten({
+        done: "",
+        what: "its text",
+        path: shown(textPath),
+        cause,
+        notDone: notDone && `${notDone[0]?.toUpperCase()}${notDone.slice(1)}.`,
+      });
+    }
   }
   const copied = copy && (await deps.clipboard.write(text));
   // The text is in hand by now, so a page that can't be written doesn't
@@ -273,41 +404,70 @@ export async function writePublished(
     try {
       await writeOutput(path, html);
     } catch (cause) {
-      const clipboard = !copy
-        ? ""
-        : copied
-          ? " and copied it to the clipboard"
-          : " (no clipboard found; paste from the .txt file)";
-      const pagesDone = written.map(
-        (w) => ` and the ${w.style} page to ${shown(w.path)}`,
-      );
-      const notDone = pages
-        .slice(i + 1)
-        .map(([s]) => `The ${s} page wasn't written either.`);
       throw unwritten({
-        done: `, wrote its text to ${shown(textPath)}${clipboard}${pagesDone.join("")}`,
+        done: doneBefore({
+          shown,
+          textPath,
+          writesText,
+          copy,
+          copied,
+          written,
+        }),
         what: `the ${style} page`,
         path: shown(path),
         cause,
-        notDone: notDone.join(" "),
+        notDone: pages
+          .slice(i + 1)
+          .map(([s]) => `The ${s} page wasn't written either.`)
+          .join(" "),
       });
     }
     written.push({ style, path });
   }
-  const stylePaths = written.map((w) => w.path);
 
   return {
     published: true,
     week,
     publishedPath,
     textPath,
-    stylePaths,
+    stylePaths: allPages.map(([, file]) => join(dir, file)),
+    written: [...(writesText ? [textPath] : []), ...written.map((w) => w.path)],
+    ...(kept && { keptEdition: edition }),
     text,
     copied,
     problems,
     warnings,
     ...(preseasonNote && { preseasonNote }),
   };
+}
+
+/**
+ * What a publish did before a style page failed, each part after ", ": the
+ * clipboard copy, when the text was there already, then what it wrote.
+ */
+function doneBefore(d: {
+  shown: (path: string) => string;
+  textPath: string;
+  writesText: boolean;
+  copy: boolean;
+  copied: boolean;
+  written: { style: string; path: string }[];
+}): string {
+  const noClipboard = " (no clipboard found; paste from the .txt file)";
+  const clipboard = !d.copy
+    ? ""
+    : d.writesText
+      ? d.copied
+        ? " and copied it to the clipboard"
+        : noClipboard
+      : d.copied
+        ? ", copied its text to the clipboard"
+        : noClipboard;
+  const wrote = [
+    ...(d.writesText ? [`its text to ${d.shown(d.textPath)}${clipboard}`] : []),
+    ...d.written.map((w) => `the ${w.style} page to ${d.shown(w.path)}`),
+  ];
+  return `${d.writesText ? "" : clipboard}${wrote.length > 0 ? `, wrote ${wrote.join(" and ")}` : ""}`;
 }
 
 /**
@@ -334,11 +494,18 @@ function stylePages(
   checked: CheckedDraft,
 ): [style: string, file: string, html: string][] {
   const input = stylePageInput(checked);
-  return [
-    ["Tabloid", `${stem}.tabloid.html`, renderTabloid(input)],
-    ["Broadcast", `${stem}.broadcast.html`, renderBroadcast(input)],
-  ];
+  return PUBLISH_STYLES.map(([style, file, render]) => [
+    style,
+    `${stem}.${file}.html`,
+    render(input),
+  ]);
 }
+
+/** Each publish style, with its page's file name part and its renderer. */
+const PUBLISH_STYLES = [
+  ["Tabloid", "tabloid", renderTabloid],
+  ["Broadcast", "broadcast", renderBroadcast],
+] as const;
 
 /**
  * `publish` couldn't write one of its files. The frozen copy first: nothing
@@ -352,8 +519,10 @@ export class PublishWriteError extends Error {
 
 interface UnwrittenOutput {
   week: number;
-  /** The edition just published. */
+  /** The edition just published, or the one kept. */
   edition: number;
+  /** Whether the frozen copy was kept, writing only missing outputs. */
+  kept: boolean;
   /** What was done besides the frozen copy, each part after ", ", or "". */
   done: string;
   /** The output that couldn't be written: "its text" or "the Tabloid page". */
@@ -368,7 +537,10 @@ interface UnwrittenOutput {
 function unwrittenMessage(u: UnwrittenOutput): string {
   const notDone = u.notDone ? ` ${u.notDone}` : "";
   const { why, fix } = unwritable(u.cause);
-  return `Published week ${u.week} as edition ${u.edition}${u.done}, but couldn't write ${u.what} to ${u.path}: ${why}.${notDone} ${fix}, then run \`lazy-pundit publish\` again in the league's workspace; that publishes week ${u.week} as edition ${u.edition + 1}.`;
+  const lead = u.kept
+    ? `Week ${u.week} stays edition ${u.edition}`
+    : `Published week ${u.week} as edition ${u.edition}`;
+  return `${lead}${u.done}, but couldn't write ${u.what} to ${u.path}: ${why}.${notDone} ${fix}, then run \`lazy-pundit publish\` again in the league's workspace; that writes what's missing and keeps edition ${u.edition}.`;
 }
 
 /** Why a write failed, in words, from its error code, and what clears it. */

@@ -13,6 +13,10 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 - Several leagues at once: `lazy-pundit status --all`, `draft --all`, `refresh --all` and `check --all` run on every league listed in your `config.yaml`, in its order, from any folder. Each league's output comes under its slug. A league that fails (an expired ESPN cookie, a workspace folder that's gone) says why on its own line and the others still run, and the command then exits with an error; under `draft --all`, a league that already has its draft is skipped, not failed. `--all` can't go with `--league`, or with `draft --from`.
 - `lazy-pundit publish --all` publishes every reviewed league with one question. It prints a line for each league (its week, hard and soft problem counts, and whether it's not published or changed since publishing, with any data-changed warning under it), skips leagues with no draft or already published and unchanged, and holds back any league that would ask before publishing: hard problems, or a persona that newly relaxes the family league. A held league says "fix it or publish it alone", and `--all` never publishes it, even with `--yes`. Then it names the leagues it will publish and asks once. Without a terminal (your assistant running it, say) it needs `--yes`. It leaves your clipboard alone and lists each published league's plain-text file and style pages. A league that fails to publish doesn't stop the others. The command exits with an error when a league fails or is held, or when you answer no.
 
+### Fixed
+
+- A publish that froze the week but couldn't write `week-NN.txt` or a style page (a folder in the way, say) no longer leaves the week looking done. `status` and `publish --all` now read it as `published, outputs missing`, and `publish --all` picks it up again. Publishing it again, alone or with `--all`, writes only the missing files and keeps its edition, so the league doesn't see an edition 2 of nothing new: `publish` prints `Week 8 stays edition 1; wrote its missing files:` and the files. The message after a failed write now says the next `publish` writes what's missing and keeps the edition.
+
 ## 0.1.3
 
 ### Added

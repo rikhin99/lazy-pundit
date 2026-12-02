@@ -9,6 +9,7 @@ import {
   published,
   RELAXED_ROAST,
   rankingsDir,
+  withOutputMissing,
   writeLeagueFile,
   writePersona,
 } from "./support/workspace.ts";
@@ -172,6 +173,32 @@ describe("publish --all", () => {
     expect(result.published[1]).toMatchObject({
       reason: expect.stringContaining("couldn't write its text"),
     });
+  });
+
+  test("a league whose text couldn't be written is selected again, and only its missing outputs are written, keeping its edition", async () => {
+    const { deps, at } = await listedLeagues("first", "broken");
+    for (const slug of ["first", "broken"]) await draft(at(slug), deps);
+    await published(at("first"), deps);
+    await withOutputMissing(at("broken"), deps, "week-08.txt");
+    const txt = join(rankingsDir(at("broken")), "week-08.txt");
+    const frozenPath = join(rankingsDir(at("broken")), "week-08.published.md");
+    const before = await readFile(frozenPath, "utf8");
+
+    const result = await publishAll(deps, { yes: true });
+
+    expect(result.leagues.map((l) => [l.outcome, lineOf(l)])).toEqual([
+      ["skipped", "first: skipped, already published and unchanged"],
+      [
+        "selected",
+        "broken · week 8 · 0 hard, 1 soft · published, outputs missing",
+      ],
+    ]);
+    expect(result.published.map((o) => [o.slug, o.outcome])).toEqual([
+      ["broken", "done"],
+    ]);
+    expect(await readFile(txt, "utf8")).not.toBe("");
+    expect(await readFile(frozenPath, "utf8")).toBe(before);
+    expect(before).toMatch(/^edition: 1$/m);
   });
 
   test("a league that can't be checked fails, and the others are still planned", async () => {

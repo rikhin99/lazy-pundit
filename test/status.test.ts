@@ -22,6 +22,7 @@ import {
   plainReply,
   published,
   week7Corrected,
+  withOutputMissing,
   writeLeagueFile,
 } from "./support/workspace.ts";
 
@@ -173,6 +174,16 @@ describe("status", () => {
 
     expect((await status(dir, deps)).draft?.publishState).toBe(
       "changed since publishing",
+    );
+  });
+
+  test("a published week whose text couldn't be written reads published, outputs missing", async () => {
+    const { dir, deps } = await listed(8);
+    await draft(dir, deps);
+    await withOutputMissing(dir, deps, "week-08.txt");
+
+    expect((await status(dir, deps)).line).toBe(
+      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · 0 hard, 1 soft · published, outputs missing · data unchanged",
     );
   });
 

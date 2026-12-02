@@ -36,6 +36,7 @@ import {
   WEEKS,
   week8Frozen,
   withFrontMatter,
+  withOutputMissing,
   writeSettings,
 } from "./support/workspace.ts";
 
@@ -943,6 +944,49 @@ test("publish --all with a league that fails to publish names it on stderr and f
   expect(stdout).toContain("Published first week 8:\n");
 });
 
+test("publish again after the text couldn't be written says the week stays its edition and lists the files it wrote", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  await draft(dir, deps);
+  await withOutputMissing(dir, deps, "week-08.txt");
+
+  const { code, stdout } = await cli(dir, ["publish", "--yes"]);
+
+  expect(code).toBe(0);
+  expect(stdout.slice(stdout.indexOf("Week 8 stays"))).toBe(
+    [
+      "Week 8 stays edition 1; wrote its missing files:",
+      "  pundits/rikhin/2025/week-08.txt",
+      "  pundits/rikhin/2025/week-08.tabloid.html",
+      "  pundits/rikhin/2025/week-08.broadcast.html",
+      "Open a style page in a browser to screenshot it for the league chat.",
+      "No clipboard found; paste from the .txt file.",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("publish --all after a league's text couldn't be written lists its missing outputs as published, outputs missing, and writes them", async () => {
+  const broken = await fearTheTurtle(8);
+  await draft(broken.dir, broken.deps);
+  await withOutputMissing(broken.dir, broken.deps, "week-08.txt");
+  const home = await homeListing({ broken: broken.dir });
+
+  const { code, stdout } = await cli(
+    home,
+    ["publish", "--all", "--yes"],
+    "",
+    home,
+  );
+
+  expect(code).toBe(0);
+  expect(stdout).toContain(
+    "broken · week 8 · 0 hard, 1 soft · published, outputs missing\n",
+  );
+  expect(stdout).toMatch(
+    /\nWrote broken week 8's missing files, keeping edition 1:\n {2}\S*\/week-08\.txt\n/,
+  );
+});
+
 test("publish run from the season folder with a style page it can't write prints one message, with paths as the CLI shows them, and fails", async () => {
   const { dir, deps } = await fearTheTurtle(8);
   await draft(dir, deps);
@@ -953,7 +997,7 @@ test("publish run from the season folder with a style page it can't write prints
 
   expect(code).toBe(1);
   expect(stderr.trim().split("\n").at(-1)).toBe(
-    "Published week 8 as edition 1, wrote its text to week-08.txt (no clipboard found; paste from the .txt file), but couldn't write the Tabloid page to week-08.tabloid.html: it's a folder. The Broadcast page wasn't written either. Move or remove that folder, then run `lazy-pundit publish` again in the league's workspace; that publishes week 8 as edition 2.",
+    "Published week 8 as edition 1, wrote its text to week-08.txt (no clipboard found; paste from the .txt file), but couldn't write the Tabloid page to week-08.tabloid.html: it's a folder. The Broadcast page wasn't written either. Move or remove that folder, then run `lazy-pundit publish` again in the league's workspace; that writes what's missing and keeps edition 1.",
   );
   expect(stderr).not.toMatch(/^\s+at /m);
 });

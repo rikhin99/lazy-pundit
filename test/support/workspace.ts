@@ -15,6 +15,7 @@ import {
   type League,
   normalizeSleeper,
   type Problem,
+  PublishWriteError,
   proposedHandles,
   proposedNicknames,
   publish,
@@ -636,6 +637,24 @@ export async function published(dir: string, deps: Deps) {
     );
   }
   return result;
+}
+
+/**
+ * Publishes the latest draft in `dir` with a folder at `file` in its rankings
+ * folder, which fails that published output's write after the freeze, then
+ * removes the folder: the week is published, outputs missing.
+ */
+export async function withOutputMissing(dir: string, deps: Deps, file: string) {
+  const blocked = join(rankingsDir(dir), file);
+  await mkdir(blocked);
+  const failed = await publish(dir, deps).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  if (!(failed instanceof PublishWriteError)) {
+    throw new Error(`expected a PublishWriteError, got ${String(failed)}`);
+  }
+  await rm(blocked, { recursive: true });
 }
 
 /**

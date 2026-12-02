@@ -48,7 +48,13 @@ export type PlannedLeague = ListedLeague &
 /** What publishing wrote for one league under `publish --all`. */
 export type PublishedLeague = Pick<
   Extract<PublishResult, { published: true }>,
-  "week" | "publishedPath" | "textPath" | "stylePaths" | "problems"
+  | "week"
+  | "publishedPath"
+  | "textPath"
+  | "stylePaths"
+  | "written"
+  | "keptEdition"
+  | "problems"
 >;
 
 export interface PublishAllOptions {
@@ -79,8 +85,9 @@ export interface PublishAllResult {
 
 /**
  * `publish --all`: checks the latest draft of every league workspace
- * `config.yaml` lists, selects each one that's not published or changed
- * since publishing, holds back any whose publish would ask first, asks once
+ * `config.yaml` lists, selects each one that's not published, changed since
+ * publishing or published with outputs missing (whose publish writes only
+ * those), holds back any whose publish would ask first, asks once
  * about the selected ones, then publishes them, each in isolation and
  * without the clipboard.
  */
@@ -122,8 +129,19 @@ export async function publishAll(
         showPath: opts.showPath ?? ((path) => path),
         copy: false,
       });
-      const { week, publishedPath, textPath, stylePaths, problems } = result;
-      return { week, publishedPath, textPath, stylePaths, problems };
+      const { week, publishedPath, textPath, stylePaths, written, problems } =
+        result;
+      return {
+        week,
+        publishedPath,
+        textPath,
+        stylePaths,
+        written,
+        ...(result.keptEdition !== undefined && {
+          keptEdition: result.keptEdition,
+        }),
+        problems,
+      };
     });
     published.push(outcome);
     opts.onPublished?.(outcome);

@@ -1,5 +1,4 @@
-import { readFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import {
   type CheckedDraft,
   checkDraft,
@@ -9,9 +8,8 @@ import {
 import { readConfig } from "./config.ts";
 import { diff } from "./data-diff.ts";
 import type { Deps } from "./deps.ts";
-import { setFrontMatterValue } from "./front-matter.ts";
 import type { League } from "./league.ts";
-import { frozenCopy, parseRanking, publishRecordOf } from "./ranking-file.ts";
+import { type PublishState, publishStateOf } from "./publish.ts";
 import { lastCompleteSnapshot } from "./refresh.ts";
 import { llmProseFile } from "./revise.ts";
 import type { Platform } from "./snapshot.ts";
@@ -20,11 +18,7 @@ import { rankingsDir, readWorkspace } from "./workspace.ts";
 /** Where a draft's prose came from, as its LLM prose file records it. */
 export type ProseSource = "stat lines" | "LLM" | "assistant" | "mixed";
 
-/** Where a ranking week's draft stands against its frozen copy. */
-export type PublishState =
-  | "published"
-  | "changed since publishing"
-  | "not published";
+export type { PublishState };
 
 /** Where a league stands, as its status line says it. */
 export interface LeagueStatus {
@@ -115,44 +109,10 @@ async function proseSourceOf(checked: CheckedDraft): Promise<ProseSource> {
   return assisted === sections.length ? "assistant" : "mixed";
 }
 
-/**
- * The draft against its week's frozen copy: published when freezing the draft
- * as it stands, with that copy's publish record, gives that copy back. A
- * refresh that found no change moves only `checked_at`, so that line isn't
- * compared.
- */
-async function publishStateOf(checked: CheckedDraft): Promise<PublishState> {
-  const name = `${checked.stem}.published.md`;
-  const frozen = await readIfThere(join(checked.dir, name));
-  if (frozen === undefined) return "not published";
-  const { meta } = parseRanking(name, frozen);
-  const draft = setFrontMatterValue(
-    name,
-    checked.text,
-    "checked_at",
-    meta.checked_at,
-  );
-  const refrozen = frozenCopy(
-    name,
-    draft,
-    publishRecordOf(meta, checked.ranking.meta),
-  );
-  return refrozen === frozen ? "published" : "changed since publishing";
-}
-
 /** Whether `newest` has data changes against the draft's own snapshot. */
 function dataChanged(checked: CheckedDraft, newest: League): boolean {
   const { week, in_progress_week } = checked.ranking.meta;
   return diff(checked.league, newest, week, in_progress_week).length > 0;
-}
-
-async function readIfThere(path: string): Promise<string | undefined> {
-  try {
-    return await readFile(path, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw err;
-  }
 }
 
 /**

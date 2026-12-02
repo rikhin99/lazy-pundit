@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { draft, PublishWriteError, publish, stripTags } from "../src/index.ts";
@@ -12,6 +12,7 @@ import {
   preseason,
   published,
   rankingsDir,
+  withOutputMissing,
   writeLeagueFile,
 } from "./support/workspace.ts";
 
@@ -79,6 +80,18 @@ function stylePath(
     rankingsDir(dir),
     `week-${String(week).padStart(2, "0")}.${style}.html`,
   );
+}
+
+/**
+ * Fear The Turtle's week 10 published with a folder at `file` in its rankings
+ * folder failing that output's write, then the folder removed: published,
+ * outputs missing. With the frozen copy as that publish wrote it.
+ */
+async function draftedOutputMissing(file: string) {
+  const ws = await drafted(10);
+  await withOutputMissing(ws.dir, ws.deps, file);
+  const frozenPath = join(rankingsDir(ws.dir), "week-10.published.md");
+  return { ...ws, frozenPath, frozen: await readFile(frozenPath, "utf8") };
 }
 
 function tabloidPath(dir: string, week: number): string {
@@ -581,7 +594,7 @@ ${highScore()}rivalry-weeks:
     // An error instance makes toThrow compare the whole message.
     await expect(failed).rejects.toThrow(
       new PublishWriteError(
-        "Published week 10 as edition 1, wrote its text to pundits/rikhin/2025/week-10.txt and copied it to the clipboard, but couldn't write the Tabloid page to pundits/rikhin/2025/week-10.tabloid.html: it's a folder. The Broadcast page wasn't written either. Move or remove that folder, then run `lazy-pundit publish` again in the league's workspace; that publishes week 10 as edition 2.",
+        "Published week 10 as edition 1, wrote its text to pundits/rikhin/2025/week-10.txt and copied it to the clipboard, but couldn't write the Tabloid page to pundits/rikhin/2025/week-10.tabloid.html: it's a folder. The Broadcast page wasn't written either. Move or remove that folder, then run `lazy-pundit publish` again in the league's workspace; that writes what's missing and keeps edition 1.",
       ),
     );
     expect(existsSync(join(rankingsDir(ws.dir), "week-10.txt"))).toBe(true);
@@ -595,7 +608,7 @@ ${highScore()}rivalry-weeks:
       publish(ws.dir, { ...ws.deps, clipboard: noClipboard() }),
     ).rejects.toThrow(
       new PublishWriteError(
-        "Published week 10 as edition 1, wrote its text to pundits/rikhin/2025/week-10.txt (no clipboard found; paste from the .txt file) and the Tabloid page to pundits/rikhin/2025/week-10.tabloid.html, but couldn't write the Broadcast page to pundits/rikhin/2025/week-10.broadcast.html: it's a folder. Move or remove that folder, then run `lazy-pundit publish` again in the league's workspace; that publishes week 10 as edition 2.",
+        "Published week 10 as edition 1, wrote its text to pundits/rikhin/2025/week-10.txt (no clipboard found; paste from the .txt file) and the Tabloid page to pundits/rikhin/2025/week-10.tabloid.html, but couldn't write the Broadcast page to pundits/rikhin/2025/week-10.broadcast.html: it's a folder. Move or remove that folder, then run `lazy-pundit publish` again in the league's workspace; that writes what's missing and keeps edition 1.",
       ),
     );
     expect(existsSync(tabloidPath(ws.dir, 10))).toBe(true);
@@ -608,7 +621,7 @@ ${highScore()}rivalry-weeks:
     await expect(failed).rejects.toThrow(PublishWriteError);
     await expect(failed).rejects.toThrow(
       new PublishWriteError(
-        "Published week 10 as edition 1, but couldn't write its text to pundits/rikhin/2025/week-10.txt: it's a folder. The text wasn't copied, and no style page was written. Move or remove that folder, then run `lazy-pundit publish` again in the league's workspace; that publishes week 10 as edition 2.",
+        "Published week 10 as edition 1, but couldn't write its text to pundits/rikhin/2025/week-10.txt: it's a folder. The text wasn't copied, and no style page was written. Move or remove that folder, then run `lazy-pundit publish` again in the league's workspace; that writes what's missing and keeps edition 1.",
       ),
     );
     expect(ws.clipboard.copied).toHaveLength(0);
@@ -624,7 +637,7 @@ ${highScore()}rivalry-weeks:
       try {
         await expect(publish(ws.dir, ws.deps)).rejects.toThrow(
           new PublishWriteError(
-            "Published week 10 as edition 2, wrote its text to pundits/rikhin/2025/week-10.txt and copied it to the clipboard and the Tabloid page to pundits/rikhin/2025/week-10.tabloid.html, but couldn't write the Broadcast page to pundits/rikhin/2025/week-10.broadcast.html: Lazy Pundit isn't allowed to write there. Make the file and its folder writable, then run `lazy-pundit publish` again in the league's workspace; that publishes week 10 as edition 3.",
+            "Published week 10 as edition 2, wrote its text to pundits/rikhin/2025/week-10.txt and copied it to the clipboard and the Tabloid page to pundits/rikhin/2025/week-10.tabloid.html, but couldn't write the Broadcast page to pundits/rikhin/2025/week-10.broadcast.html: Lazy Pundit isn't allowed to write there. Make the file and its folder writable, then run `lazy-pundit publish` again in the league's workspace; that writes what's missing and keeps edition 2.",
           ),
         );
       } finally {
@@ -658,20 +671,76 @@ ${highScore()}rivalry-weeks:
     },
   );
 
-  test("publish run again once the way is cleared goes through as the next edition", async () => {
-    const ws = await drafted(10);
-    const blocked = join(rankingsDir(ws.dir), "week-10.txt");
-    await mkdir(blocked);
-    await expect(publish(ws.dir, ws.deps)).rejects.toThrow(PublishWriteError);
-    await rm(blocked, { recursive: true });
-    const result = await publish(ws.dir, ws.deps);
-    expect(result.published).toBe(true);
-    const frozen = await readFile(
-      join(rankingsDir(ws.dir), "week-10.published.md"),
-      "utf8",
-    );
-    expect(frozen).toMatch(/^edition: 2$/m);
+  test("publish run again once the way is cleared writes only the missing outputs, keeping the frozen copy and its edition", async () => {
+    const ws = await draftedOutputMissing("week-10.txt");
+    const result = await published(ws.dir, ws.deps);
+    expect(await readFile(ws.frozenPath, "utf8")).toBe(ws.frozen);
+    expect(ws.frozen).toMatch(/^edition: 1$/m);
+    expect(result.keptEdition).toBe(1);
+    const txt = join(rankingsDir(ws.dir), "week-10.txt");
+    expect(result.written).toEqual([
+      txt,
+      tabloidPath(ws.dir, 10),
+      broadcastPath(ws.dir, 10),
+    ]);
+    expect(await readFile(txt, "utf8")).toBe(result.text);
     expect(ws.clipboard.copied).toHaveLength(1);
+  });
+
+  test("a style page missing is written on the rerun, and week-NN.txt is left as it was", async () => {
+    const ws = await draftedOutputMissing("week-10.tabloid.html");
+    const txt = join(rankingsDir(ws.dir), "week-10.txt");
+    await writeFile(txt, "Left as it was.\n");
+    const result = await published(ws.dir, ws.deps);
+    expect(result.written).toEqual([
+      tabloidPath(ws.dir, 10),
+      broadcastPath(ws.dir, 10),
+    ]);
+    expect(await readFile(txt, "utf8")).toBe("Left as it was.\n");
+    expect(await tabloid(ws.dir, 10)).toContain("Bench Mob");
+    expect(await readFile(ws.frozenPath, "utf8")).toBe(ws.frozen);
+    // Copied on the first publish and again on the rerun.
+    expect(ws.clipboard.copied).toHaveLength(2);
+  });
+
+  test("a rerun whose text still can't be written keeps the edition, and says the next rerun writes what's missing", async () => {
+    const ws = await drafted(10);
+    await mkdir(join(rankingsDir(ws.dir), "week-10.txt"));
+    await expect(publish(ws.dir, ws.deps)).rejects.toThrow(PublishWriteError);
+    await expect(publish(ws.dir, ws.deps)).rejects.toThrow(
+      new PublishWriteError(
+        "Week 10 stays edition 1, but couldn't write its text to pundits/rikhin/2025/week-10.txt: it's a folder. The text wasn't copied, and no style page was written. Move or remove that folder, then run `lazy-pundit publish` again in the league's workspace; that writes what's missing and keeps edition 1.",
+      ),
+    );
+    expect(ws.clipboard.copied).toHaveLength(0);
+  });
+
+  test("a rerun whose style page still can't be written says whether it copied the text", async () => {
+    const ws = await drafted(10);
+    await mkdir(tabloidPath(ws.dir, 10));
+    await expect(publish(ws.dir, ws.deps)).rejects.toThrow(PublishWriteError);
+    await expect(publish(ws.dir, ws.deps)).rejects.toThrow(
+      new PublishWriteError(
+        "Week 10 stays edition 1, copied its text to the clipboard, but couldn't write the Tabloid page to pundits/rikhin/2025/week-10.tabloid.html: it's a folder. The Broadcast page wasn't written either. Move or remove that folder, then run `lazy-pundit publish` again in the league's workspace; that writes what's missing and keeps edition 1.",
+      ),
+    );
+    await expect(
+      publish(ws.dir, { ...ws.deps, clipboard: noClipboard() }),
+    ).rejects.toThrow(
+      new PublishWriteError(
+        "Week 10 stays edition 1 (no clipboard found; paste from the .txt file), but couldn't write the Tabloid page to pundits/rikhin/2025/week-10.tabloid.html: it's a folder. The Broadcast page wasn't written either. Move or remove that folder, then run `lazy-pundit publish` again in the league's workspace; that writes what's missing and keeps edition 1.",
+      ),
+    );
+  });
+
+  test("a fully published, unchanged week published again is the next edition", async () => {
+    const ws = await drafted(10);
+    await published(ws.dir, ws.deps);
+    const result = await published(ws.dir, ws.deps);
+    expect(result.keptEdition).toBeUndefined();
+    expect(
+      await readFile(join(rankingsDir(ws.dir), "week-10.published.md"), "utf8"),
+    ).toMatch(/^edition: 2$/m);
   });
 
   test("a publish held back to editing writes no style page", async () => {

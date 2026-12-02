@@ -401,13 +401,16 @@ _Avoid_: Export, save
 The ranking exactly as the pundit published it for a ranking week, kept beside the draft. Every published output renders from it, and movement reads it. Publishing that week again replaces it with a new edition.
 
 **Publish state**:
-Where a ranking week's draft stands against its frozen copy: "published" when the draft is word for word what was frozen, "changed since publishing" when it was edited after, and "not published" when the week has no frozen copy.
+Where a ranking week's draft stands against its frozen copy: "published" when the draft is word for word what was frozen, "published, outputs missing" when it is but a published output isn't there (a write failed after the freeze), "changed since publishing" when it was edited after, and "not published" when the week has no frozen copy.
+
+**Published output**:
+A file publishing writes from the frozen copy for the league to see: the plain text `week-NN.txt` and a style page for each publish style.
 
 **Status line**:
 The one line `status` prints of where a league stands: its league slug, platform, last scored week in the snapshots on disk, the latest draft's week, prose source, hard and soft problem counts, publish state, and whether a newer snapshot on disk has data changes against the draft's. It reads the league workspace alone and never fetches.
 
 **Edition**:
-How many times a ranking week has been published: 1 on the first publish, one more on each republish.
+How many times a ranking week has been published: 1 on the first publish, one more on each republish. Publishing a week that is published, outputs missing isn't a republish: it writes only the missing published outputs and keeps the edition.
 _Avoid_: Revision (that's an LLM rewrite of a blurb), version
 
 **Movement**:
