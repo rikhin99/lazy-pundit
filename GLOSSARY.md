@@ -56,8 +56,12 @@ One fact or note in a league's lore, filed under a league, manager, team or othe
 One headed part of a league's lore: the league, a manager, a team, relationships, running jokes or anything the pundit makes up. A sentence that uses a lore entry cites the section's name.
 
 **Recent lore**:
-The lore a league's last three published weeks of the season cited, each with its week, its section and the words that cited it. A draft is shown it so it doesn't repeat a joke, unless it calls back to one on purpose.
+The lore a league's last three published weeks of the season cited, each with its week, its section and the words that cited it. A draft is shown it so it doesn't repeat a joke, unless it calls back to one on purpose. A citation of a lore section that no longer exists is left out, so a joke the pundit removed isn't offered again.
 _Avoid_: used lore, lore history
+
+**Off-limits topic**:
+A subject a league's pundits have ruled out of its rankings, such as two managers' relationship. It's listed in the league's lore under its own heading, and every draft and revision is told it as a rule, not as context. Nothing checks a blurb against it, since a topic can't be matched by its words.
+_Avoid_: Banned topic, blocklist
 
 **Week note**:
 Lore for one ranking week only, written by a pundit for their own draft of that week and never sent with any other week's. It lives beside that week's draft, not in the league's lore.
@@ -339,7 +343,7 @@ The award for the week's winner that had the worse all-play record going into th
 The award for the team that lost with the most points scored that week.
 
 **Revision**:
-An LLM rewrite of one team's blurb, or the week intro, that follows the pundit's instruction. It is held to the same checks as an LLM draft, stays within the persona's tone controls whatever the instruction asks, and replaces the blurb or intro only when the pundit accepts it. The LLM declines one that asks for a stat the evidence pack doesn't hold, saying why, and nothing changes. An assistant can write one too, handing it to the tool to be checked the same way. An edit the pundit or an assistant makes straight in the draft isn't a revision; it counts as the pundit's own edit.
+An LLM rewrite of one team's blurb, or the week intro, that follows the pundit's instruction. A revision of the whole draft rewrites the intro and every blurb to one instruction in one go, and the pundit accepts or turns down all of it; a section the pundit edited is left out unless they agree. It is held to the same checks as an LLM draft, stays within the persona's tone controls whatever the instruction asks, and replaces the blurb or intro only when the pundit accepts it. The LLM declines one that asks for a stat the evidence pack doesn't hold, saying why, and nothing changes. An assistant can write one too, handing it to the tool to be checked the same way. An edit the pundit or an assistant makes straight in the draft isn't a revision; it counts as the pundit's own edit.
 _Avoid_: Rewrite, regenerate
 
 **Hand-in**:

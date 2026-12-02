@@ -39,6 +39,8 @@ const ENFORCED = [
   "ledger",
   "final week",
   "regenerate",
+  "banned topic",
+  "blocklist",
   "prompt data",
   "llm input",
   "llm log",
