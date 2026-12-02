@@ -1,0 +1,67 @@
+---
+name: week
+description: Run a fantasy league's power ranking week with the lazy-pundit CLI, for one league, several or all of them; fetch, write the blurbs, check, and publish only after the operator's go-ahead. Use when the operator asks to do the week, the ranking or the power rankings.
+argument-hint: "[league…|all]"
+---
+
+# Run the week
+
+You run `lazy-pundit` for the operator and write the blurbs it asks for. The tool never calls you, and you never edit a draft's text yourself except through the commands below. Two rules hold throughout:
+
+- **Ask before `--yes` or `--force`.** Show the output that asks, and pass either flag only after the operator says yes in chat, to that question. A yes to one league or one step isn't a yes to the next.
+- **Stop at the end of each step that fails.** Show the command's output, say what it means, and don't work around it.
+
+Every command runs from any folder with `--league <slug>`. The leagues are the slugs the operator named. `all` means every league in `~/lazy-pundit/config.yaml`, and the commands that take `--all` (`status`, `draft`, `refresh`, `check`, `publish`) get it. With no names, ask which leagues, unless the working folder is a league's workspace: then that one.
+
+## 1. Where each league stands
+
+Run `lazy-pundit status` (`--league <slug>` for each league, or `--all`). Each line reads:
+
+`<slug> · <platform> · scored week N · draft week M · <prose source> · H hard, S soft · <publish state> · data changed|data unchanged`
+
+or `… · scored week N · no draft`, or `no snapshot` in place of the scored week. `status` fetches nothing, so its scored week is the last one on disk.
+
+## 2. Fetch
+
+- A league with `no draft` or `no snapshot`: `lazy-pundit draft --league <slug>`.
+- A league with a draft: `lazy-pundit refresh --league <slug>`, then `status` again. If its scored week is now ahead of its draft week, run `lazy-pundit draft --league <slug>` for the new week.
+- For every league, `refresh --all` then `status --all`, then `draft --all` if any league has no draft or a scored week ahead of its draft week. `draft --all` prints `<slug>: skipped, <reason>` for a league whose draft already exists; that's fine.
+
+Read each league's block, not only the exit code. A failed league prints `✗ <slug>: <reason>` on stderr. A league whose fetch failed but that carried on from its last snapshot gets no `✗` and exits 0: its block names the failed fetch, often an expired ESPN cookie (the fix is `lazy-pundit setup espn`, which the operator runs in a terminal). Tell the operator about each one.
+
+Read the publish state: `published` with `data unchanged` means the week is done, so say so and leave that league out of steps 3 and 4. `published, outputs missing` is ready to publish again, which writes only its missing files. `changed since publishing` and `not published` go on.
+
+## 3. Write the blurbs
+
+For each league in turn, with `--league <slug>` (`prompt` and `draft --from` take no `--all`). Write for a league whose prose source is `stat lines`, and finish one you're partway through: a hand-in that left sections to rewrite makes `status` read `assistant` or mixed while those sections are still stat lines. Leave a league whose blurbs someone already wrote (the LLM, an assistant or mixed, outside this run) unless the operator asks for a new draft. Skip a week-0 draft (the preseason ranking): there's nothing to write from, and the operator orders the teams by gut.
+
+1. Run `lazy-pundit prompt --league <slug>`. Its stdout is the instructions and the prompt: follow them exactly as the LLM would, including the reply's format.
+2. Write your reply to a file outside the workspace, such as `<temp folder>/lazy-pundit-<slug>-week-N-1.md`, and run `lazy-pundit draft --league <slug> --from <file>`.
+3. Exit 0: done. Exit 1 with `✗ N section(s) failed the LLM gate`: the passing sections were written, and stdout holds the retry prompt for the failing sections alone. Write just those sections again, following it, to a new file, and hand that in. Do this twice at most.
+4. If sections still fail after the two retries, hand in the best attempt you wrote of each, judged by which faults the gate named, with `--from <file> --keep`. The tool keeps none of your earlier attempts, so the file must hold the one you choose.
+
+When `prompt` or `draft --from` refuses instead (exit 1, nothing written):
+
+- **Sections the pundit edited** (`draft --from` only): it names them and points to `--force`. Show the refusal and ask whether to write over them. Only on a yes, hand in again with `--force`; otherwise hand in a reply without those sections.
+- **`The latest draft is week M, but week N is scored`**: run `lazy-pundit draft --league <slug>`, then start this league's step 3 again.
+- **A lore entry marked `{local}`**, or anything else: show it and stop for that league.
+
+## 4. Check and stop
+
+Run `lazy-pundit check` (`--league <slug>` each, or `--all`). Then stop and show the operator, per league: the draft's path (`pundits/<pundit>/<season>/week-NN.md` in the workspace), the order, the intro, and the problems, hard (`✗`) first. A hard problem would put something false in front of the league. Point out a soft one worth a look, such as a moved team or a lore repeat.
+
+The operator may now edit the draft, add lore (the `lore` skill) or have a blurb revised (the `revise` skill). Run `check` again after any of those.
+
+## 5. Publish, after the go-ahead
+
+Publish nothing until the operator says to.
+
+**One league**, or only some of them: `lazy-pundit publish --league <slug>` for each. With no hard problems it publishes. With hard problems or a relaxed family-league persona it asks, gets no answer without a terminal, and exits 1 (`Back to editing; nothing was published.`, or `Not published, so nothing was written.` for the persona). Show its output and ask again, naming them; pass `--yes` only on that second yes.
+
+**Every league**: run `lazy-pundit publish --all` first, without `--yes`. With no terminal it publishes nothing and exits 1, printing each league's line and notes and `Will publish: <slugs>`. Show the operator that list. Name a league that's `published, outputs missing` as "writing its missing files", not as a new edition. On a yes, run `lazy-pundit publish --all --yes`, then compare its `Will publish:` line with the one approved, and tell the operator if they differ (a draft changed in between).
+
+A held league (`held: fix it or publish it alone`) is never published by `--all`, even with `--yes`. Show its note and problems; publish it alone with `lazy-pundit publish --league <slug> --yes` only after a separate go-ahead for that league, or leave it for editing.
+
+If `publish --all` names a league whose published files are missing and says to run `lazy-pundit publish` in its workspace, run `lazy-pundit publish --league <slug>`.
+
+Then tell the operator where each published week is: `week-NN.txt` to paste into the league chat (one league alone is also copied to the clipboard), and the style pages `week-NN.tabloid.html` and `week-NN.broadcast.html` to screenshot.

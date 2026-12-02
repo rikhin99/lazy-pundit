@@ -1,0 +1,11 @@
+{
+  "name": "lazy-pundit",
+  "version": "0.1.3",
+  "description": "Skills to run a fantasy league's power ranking week with the lazy-pundit CLI: draft, write and check the blurbs, file lore, revise a blurb, and publish after the operator's go-ahead.",
+  "author": {
+    "name": "Rikhin Bhuta",
+    "url": "https://github.com/rikhin99"
+  },
+  "repository": "https://github.com/rikhin99/lazy-pundit",
+  "license": "MIT"
+}

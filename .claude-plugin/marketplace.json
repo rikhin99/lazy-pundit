@@ -1,0 +1,15 @@
+{
+  "name": "lazy-pundit",
+  "owner": {
+    "name": "Rikhin Bhuta",
+    "url": "https://github.com/rikhin99"
+  },
+  "description": "Lazy Pundit's plugin for Claude Code: skills that run a fantasy league's power ranking week through the lazy-pundit CLI.",
+  "plugins": [
+    {
+      "name": "lazy-pundit",
+      "source": "./plugins/lazy-pundit",
+      "description": "Skills to run the week, file lore and revise a blurb with the lazy-pundit CLI."
+    }
+  ]
+}

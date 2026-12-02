@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import {
   type DoctorCheck,
   doctor,
+  packageVersion,
   saveCredentials,
   type Transport,
   type TransportRequest,
@@ -355,3 +356,133 @@ test("no clipboard command is a warning, since publish still writes the text fil
     fix: expect.stringContaining("paste from the .txt file"),
   });
 });
+
+/**
+ * Claude Code's record of installed plugins under `claudeDir`, holding
+ * `entries` under `lazy-pundit@lazy-pundit`, as `claude plugin install` writes it.
+ */
+async function installPlugin(
+  claudeDir: string,
+  entries: { scope: string; version: string; projectPath?: string }[],
+) {
+  await mkdir(join(claudeDir, "plugins"), { recursive: true });
+  await writeFile(
+    join(claudeDir, "plugins", "installed_plugins.json"),
+    JSON.stringify({
+      version: 2,
+      plugins: {
+        "lazy-pundit@lazy-pundit": entries.map((e) => ({
+          ...e,
+          installPath: join(claudeDir, "plugins", "cache", e.version),
+        })),
+      },
+    }),
+  );
+}
+
+test("an installed plugin at another version than the CLI's is a warning naming both", async () => {
+  const { deps } = await setUp();
+  await installPlugin(join(deps.homeDir, ".claude"), [
+    { scope: "user", version: packageVersion() },
+    { scope: "project", version: "0.0.1", projectPath: "/work/league" },
+  ]);
+
+  const { checks, ok } = await doctor(deps);
+
+  expect(ok).toBe(true);
+  expect(find(checks, "Claude Code plugin")).toEqual({
+    subject: "Claude Code plugin",
+    status: "warn",
+    message: `The lazy-pundit plugin is 0.0.1 but this CLI is ${packageVersion()}, so its skills may describe commands that differ.`,
+    fix: "Update the plugin: claude plugin marketplace update lazy-pundit && claude plugin update lazy-pundit@lazy-pundit --scope project, run in /work/league, then restart Claude Code. If the plugin is the newer one, update the CLI: npm i -g github:rikhin99/lazy-pundit#semver:^0",
+  });
+});
+
+test("a user install at another version gets the fix with its scope and no folder", async () => {
+  const { deps } = await setUp();
+  await installPlugin(join(deps.homeDir, ".claude"), [
+    { scope: "user", version: "0.0.1" },
+  ]);
+
+  const { checks } = await doctor(deps);
+
+  expect(find(checks, "Claude Code plugin")?.fix).toBe(
+    "Update the plugin: claude plugin marketplace update lazy-pundit && claude plugin update lazy-pundit@lazy-pundit --scope user, then restart Claude Code. If the plugin is the newer one, update the CLI: npm i -g github:rikhin99/lazy-pundit#semver:^0",
+  );
+});
+
+test("an installed plugin at the CLI's version passes", async () => {
+  const { deps } = await setUp();
+  await installPlugin(join(deps.homeDir, ".claude"), [
+    { scope: "user", version: packageVersion() },
+  ]);
+
+  const { checks } = await doctor(deps);
+
+  expect(find(checks, "Claude Code plugin")).toEqual({
+    subject: "Claude Code plugin",
+    status: "ok",
+    message: `lazy-pundit ${packageVersion()}`,
+  });
+});
+
+test("CLAUDE_CONFIG_DIR is where doctor reads the installed plugins from", async () => {
+  const { deps } = await setUp();
+  const claudeDir = join(deps.homeDir, "elsewhere");
+  deps.env = { ...deps.env, claudeConfigDir: claudeDir };
+  await installPlugin(join(deps.homeDir, ".claude"), [
+    { scope: "user", version: packageVersion() },
+  ]);
+  await installPlugin(claudeDir, [{ scope: "user", version: "0.0.1" }]);
+
+  const { checks } = await doctor(deps);
+
+  expect(find(checks, "Claude Code plugin")?.message).toMatch(
+    /^The lazy-pundit plugin is 0\.0\.1 /,
+  );
+});
+
+test("doctor says nothing of the plugin when Claude Code hasn't installed it", async () => {
+  const { deps } = await setUp();
+  const plugins = join(deps.homeDir, ".claude", "plugins");
+  const record = join(plugins, "installed_plugins.json");
+  await mkdir(plugins, { recursive: true });
+  const subjects = async () =>
+    (await doctor(deps)).checks.map((c) => c.subject);
+
+  expect(await subjects()).not.toContain("Claude Code plugin");
+
+  await writeFile(
+    record,
+    JSON.stringify({
+      version: 2,
+      plugins: {
+        "other@market": [{ scope: "user", version: "0.0.1" }],
+        "lazy-pundit-extra@market": [{ scope: "user", version: "0.0.1" }],
+      },
+    }),
+  );
+  expect(await subjects()).not.toContain("Claude Code plugin");
+
+  await writeFile(record, "{ not json");
+  expect(await subjects()).not.toContain("Claude Code plugin");
+});
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "doctor says nothing of the plugin when it can't open Claude Code's record",
+  async () => {
+    const { deps } = await setUp();
+    const claudeDir = join(deps.homeDir, ".claude");
+    await installPlugin(claudeDir, [{ scope: "user", version: "0.0.1" }]);
+    const record = join(claudeDir, "plugins", "installed_plugins.json");
+    await chmod(record, 0o000);
+
+    try {
+      const { checks, ok } = await doctor(deps);
+      expect(ok).toBe(true);
+      expect(checks.map((c) => c.subject)).not.toContain("Claude Code plugin");
+    } finally {
+      await chmod(record, 0o600);
+    }
+  },
+);

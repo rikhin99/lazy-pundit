@@ -120,6 +120,30 @@ A hard problem (✗) would put something false in front of the league: fix it, a
 - `lazy-pundit doctor` checks Node, your config and credentials, and each workspace.
 - `lazy-pundit transcripts delete` removes the workspace's LLM transcripts.
 
+## Using Lazy Pundit from Claude Code
+
+No Anthropic key? The `lazy-pundit` plugin teaches Claude Code the week, so it can run the CLI and write the blurbs for you. It needs `lazy-pundit` 0.1.4 or later. Install it once, from a terminal:
+
+```sh
+claude plugin install lazy-pundit --marketplace rikhin99/lazy-pundit
+```
+
+(or `/plugin install lazy-pundit --marketplace rikhin99/lazy-pundit` inside Claude Code), then restart Claude Code. It adds three skills:
+
+- **`/lazy-pundit:week [league…]`** runs the week for one league, several, or `all`: `status`, then `draft` or `refresh`, then it writes the intro and blurbs from `lazy-pundit prompt` and hands them in with `draft --from`, rewriting any section that fails the check up to twice, runs `check`, and stops to show you the drafts.
+- **`/lazy-pundit:lore`** files something you tell it about the league's people in the right section of `lore.md`.
+- **`/lazy-pundit:revise <team|intro> "<instruction>"`** writes a revision of one blurb or the intro through `revise --prompt` and `revise --from`.
+
+You can also just ask ("do this week's rankings for all my leagues"). What the assistant may and may not do:
+
+- It runs `lazy-pundit` commands and writes blurbs and revisions, which pass the same checks as the LLM's and are recorded as the assistant's. The tool never starts or calls an assistant.
+- It publishes nothing, and passes no `--yes` or `--force`, until you say so in chat. It shows you what `publish` would do first, and asks again for a league held back for hard problems.
+- It doesn't edit your draft's text by hand or write over a blurb you edited without asking.
+
+`lazy-pundit doctor` warns when the installed plugin's version isn't the CLI's, since its skills may then describe commands that differ. Update both after a release.
+
+**From your phone:** Claude Code's [Remote Control](https://code.claude.com/docs/en/remote-control) runs the session on your own computer and lets you steer it from the Claude app, with your workspaces, credentials and the plugin all there. Start `claude remote-control` (or `/remote-control` in a session) on the computer, leave it on, and run the week from the app.
+
 ## Help and feedback
 
 Something broken or confusing: tell the builder, or open an issue at [github.com/rikhin99/lazy-pundit/issues](https://github.com/rikhin99/lazy-pundit/issues). Include the command you ran, what it printed and the output of `lazy-pundit doctor`. Issues are public, and an edited-out name stays in an issue's edit history, so leave out league-mates' names, team names and league IDs, or send those to the builder directly.
@@ -183,7 +207,7 @@ Tests that need the raw files run only when `fixtures/raw/` is present. The fixt
 
 `npm i -g` can't install a git ref whose `package.json` has a `prepare` or `build` script (npm 11.6.1 and 11.21.2 alike). It installs the clone globally, as a link to a temp folder that npm then deletes. So `main` isn't installable, and each release tag points at a release commit made on top of `main`, with the built `dist/` added and no `scripts` block. To cut a release:
 
-1. On `main`, set `package.json`'s version (`npm pkg set version=<version>`, then `npm install --package-lock-only --ignore-scripts`) and add a `## <version>` entry to `CHANGELOG.md`: what's in it and what isn't yet. Commit.
+1. On `main`, set `package.json`'s version (`npm pkg set version=<version>`, then `npm install --package-lock-only --ignore-scripts`) and the plugin's to match (`version` in `plugins/lazy-pundit/.claude-plugin/plugin.json`; `test/plugin-version.test.ts` fails until they match), and add a `## <version>` entry to `CHANGELOG.md`: what's in it and what isn't yet. Commit.
 2. Push `main` and wait for CI to pass (`gh run watch`). Its `install:smoke` step has then installed this exact commit the way a pundit would.
 3. Run `npm run -s release -- <version>`. It refuses a tree with changes, a branch other than `main`, a `package.json` with another version, a tag that exists and a CHANGELOG without the entry. Then it builds and tags `v<version>` on the release commit, leaving `main` and your working tree as they are.
 4. Push the tag (`git push origin v<version>`), then make the GitHub release with the printed `gh release create` command. Its notes are the CHANGELOG entry, written to `dist/RELEASE_NOTES.md`.

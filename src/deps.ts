@@ -42,6 +42,8 @@ export interface Environment {
   nodeVersion: string;
   /** `NO_COLOR`, set and not empty: no bold or colour in the terminal. */
   noColor?: true;
+  /** `CLAUDE_CONFIG_DIR`: Claude Code's folder, instead of `~/.claude`. */
+  claudeConfigDir?: string;
 }
 
 /**
@@ -118,6 +120,8 @@ function withoutAnthropic(replay: Transport): Transport {
  *   LAZY_PUNDIT_REPLAY_COOKIE  with LAZY_PUNDIT_REPLAY, the one espn_s2 the
  *                          replayed ESPN league reads with: any other, or
  *                          none, gets a 401, as from a private league
+ *   CLAUDE_CONFIG_DIR      Claude Code's folder, else ~/.claude, where doctor
+ *                          reads which lazy-pundit plugin is installed
  */
 export function systemDeps(): Deps {
   const env = process.env;
@@ -157,6 +161,9 @@ export function systemDeps(): Deps {
       ...(env.LAZY_PUNDIT_ESPN_S2 ? { espnS2: env.LAZY_PUNDIT_ESPN_S2 } : {}),
       nodeVersion: process.version,
       ...(env.NO_COLOR ? { noColor: true as const } : {}),
+      ...(env.CLAUDE_CONFIG_DIR
+        ? { claudeConfigDir: env.CLAUDE_CONFIG_DIR }
+        : {}),
     },
   };
 }

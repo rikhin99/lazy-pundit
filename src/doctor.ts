@@ -1,5 +1,6 @@
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { z } from "zod";
 import { checkAnthropicKey } from "./anthropic.ts";
 import {
   type Config,
@@ -15,7 +16,7 @@ import {
   spendPath,
   spendSchema,
 } from "./config.ts";
-import type { Deps } from "./deps.ts";
+import { type Deps, packageVersion } from "./deps.ts";
 import { checkEspnCookie } from "./espn/fetcher.ts";
 import { ESPN_ENV_FIX, SETUP_ESPN_FIX } from "./refresh.ts";
 import { readWorkspace } from "./workspace.ts";
@@ -78,6 +79,8 @@ export async function doctor(deps: Deps): Promise<DoctorResult> {
   checks.push(await espnCheck(deps, credentials, config));
   if (config) checks.push(...(await workspaceChecks(deps, config)));
   checks.push(await clipboardCheck(deps));
+  const plugin = await pluginCheck(deps);
+  if (plugin) checks.push(plugin);
 
   return { checks, ok: checks.every((c) => c.status !== "fail") };
 }
@@ -330,6 +333,74 @@ async function clipboardCheck(deps: Deps): Promise<DoctorCheck> {
         message: "No clipboard command found, so publish can't copy the text.",
         fix: "Install wl-clipboard or xclip (Linux). Until then, paste from the .txt file publish writes.",
       };
+}
+
+/**
+ * The installed `lazy-pundit` plugin's version against this CLI's, from
+ * Claude Code's record of installed plugins (`plugins/installed_plugins.json`
+ * in `CLAUDE_CONFIG_DIR`, else `~/.claude`). Nothing when the plugin isn't
+ * installed, or the record can't be read or parsed: it's Claude Code's file.
+ */
+async function pluginCheck(deps: Deps): Promise<DoctorCheck | undefined> {
+  const record = join(
+    deps.env.claudeConfigDir ?? join(deps.homeDir, ".claude"),
+    "plugins",
+    "installed_plugins.json",
+  );
+  const installs = await pluginInstalls(record);
+  if (installs.length === 0) return undefined;
+  const cli = packageVersion();
+  const other = installs.find((i) => i.version !== cli);
+  if (other === undefined) {
+    return { subject: PLUGIN, status: "ok", message: `lazy-pundit ${cli}` };
+  }
+  const where = other.projectPath ? `, run in ${other.projectPath}` : "";
+  return {
+    subject: PLUGIN,
+    status: "warn",
+    message: `The lazy-pundit plugin is ${other.version} but this CLI is ${cli}, so its skills may describe commands that differ.`,
+    fix: `Update the plugin: claude plugin marketplace update lazy-pundit && claude plugin update lazy-pundit@lazy-pundit --scope ${other.scope}${where}, then restart Claude Code. If the plugin is the newer one, update the CLI: npm i -g github:rikhin99/lazy-pundit#semver:^0`,
+  };
+}
+
+const PLUGIN = "Claude Code plugin";
+
+/** One install in Claude Code's record: its scope, and a project's folder. */
+const pluginInstallSchema = z.object({
+  scope: z.string(),
+  version: z.string(),
+  projectPath: z.string().optional(),
+});
+type PluginInstall = z.infer<typeof pluginInstallSchema>;
+
+/** Claude Code's record, keeping only what doctor reads of it. */
+const installedPluginsSchema = z.object({
+  plugins: z.record(z.string(), z.array(z.unknown())),
+});
+
+/** Each install of a `lazy-pundit` plugin in the record at `path`. */
+async function pluginInstalls(path: string): Promise<PluginInstall[]> {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch {
+    return [];
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  const record = installedPluginsSchema.safeParse(json);
+  if (!record.success) return [];
+  return Object.entries(record.data.plugins)
+    .filter(([id]) => id.startsWith("lazy-pundit@"))
+    .flatMap(([, entries]) => entries)
+    .flatMap((e) => {
+      const install = pluginInstallSchema.safeParse(e);
+      return install.success ? [install.data] : [];
+    });
 }
 
 /** Whether nothing is at a path. A folder we can't read isn't gone. */
