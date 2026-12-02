@@ -6,9 +6,10 @@
  * run; SIGKILL can't be caught: the file stays mutated, the lock stays, and
  * the backup it prints at the start is the way back). `<old>` must occur
  * exactly once in the file. A fifth argument runs only the tests whose names
- * match it (vitest's `-t`), for a guard where one test matters. A test run
- * that runs past the time limit, `LAZY_PUNDIT_MUTATE_LIMIT` seconds (240 when
- * unset or empty, under the Bash tool's 300; at most 2147483), is stopped.
+ * match it (vitest's `--testNamePattern`, so a name may start with `--`), for
+ * a guard where one test matters. A test run that runs past the time limit,
+ * `LAZY_PUNDIT_MUTATE_LIMIT` seconds (240 when unset or empty, under the Bash
+ * tool's 300; at most 2147483), is stopped.
  * Exits 0 when the mutation goes red, 1 when it survives, 2 on a usage problem
  * or when stopped by a signal, 3 when the test file didn't load, no test ran
  * or the run ran past the time limit (nothing was tested).
@@ -111,7 +112,8 @@ try {
       testFile,
       "--reporter=json",
       `--outputFile=${outputFile}`,
-      ...(testName === undefined ? [] : ["-t", testName]),
+      // One argument, so a name that starts with `--` isn't read as a flag.
+      ...(testName === undefined ? [] : [`--testNamePattern=${testName}`]),
     ],
     { stdio: "ignore", detached: true },
   );
