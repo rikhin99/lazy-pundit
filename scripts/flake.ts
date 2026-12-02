@@ -1,5 +1,6 @@
 /**
- * Flake check: runs vitest with the given arguments (test files, `-t <name>`)
+ * Flake check: runs vitest with the given arguments (test files,
+ * `--testNamePattern=<name>`: one argument, so a name may start with `--`)
  * `--parallel` copies at once, `--rounds` times over, and tallies the red
  * tests across all the runs: each with its count, the runs it went red in and
  * its first failure lines. Each run's full output (anything the code under
@@ -8,7 +9,7 @@
  * test went red, 2 on a usage problem, 3 when nothing went red but a run
  * tested nothing.
  *
- *   npm run -s flake -- [--rounds 3] [--parallel 4] test/preview.test.ts [-t '<test name>']
+ *   npm run -s flake -- [--rounds 3] [--parallel 4] test/preview.test.ts ['--testNamePattern=<test name>']
  */
 import { spawn } from "node:child_process";
 import { mkdtempSync, openSync, readFileSync } from "node:fs";
