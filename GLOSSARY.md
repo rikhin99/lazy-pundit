@@ -56,7 +56,7 @@ One fact or note in a league's lore, filed under a league, manager, team or othe
 One headed part of a league's lore: the league, a manager, a team, relationships, running jokes or anything the pundit makes up. A sentence that uses a lore entry cites the section's name.
 
 **Recent lore**:
-The lore a league's last three published weeks of the season cited, each with its week, its section and the words that cited it. A draft is shown it so it doesn't repeat a joke, unless it calls back to one on purpose. A citation of a lore section that no longer exists is left out, so a joke the pundit removed isn't offered again.
+The lore a league's last three published weeks of the season cited, each with its week, its section and the words that cited it. A draft is shown it so it doesn't repeat a joke, unless it calls back to one on purpose. A citation of a lore section that no longer exists is left out, so a joke the pundit removed isn't offered again. A week note's citations are left out too, since a week note was for its own week only.
 _Avoid_: used lore, lore history
 
 **Off-limits topic**:
