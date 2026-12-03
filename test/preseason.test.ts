@@ -343,8 +343,8 @@ describe("after a published preseason", () => {
     expect(summary.weeks[0]).not.toHaveProperty("placesMoved");
     expect(summary.text.split("\n")).toEqual([
       "Lazy Pundit demand-test summary: 2 published ranking weeks",
-      "2025 week 0: 0 min to publish · no starting order · LLM unused · 0 hard and 0 soft blurb problems",
-      "2025 week 7: 0 min to publish · 2 teams moved, 2 places in all · LLM unused · 0 hard and 0 soft blurb problems",
+      "2025 week 0: 0 min to publish · no starting order · stat lines · 0 hard and 0 soft blurb problems",
+      "2025 week 7: 0 min to publish · 2 teams moved, 2 places in all · stat lines · 0 hard and 0 soft blurb problems",
       "Median: 0 min to publish · 2 teams moved, 2 places in all · LLM used in 0 of 2 weeks · 0 hard and 0 soft blurb problems",
     ]);
   });

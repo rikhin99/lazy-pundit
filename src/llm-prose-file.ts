@@ -8,6 +8,29 @@ import type { League, TeamId } from "./league.ts";
 import type { SectionKey } from "./llm-gate.ts";
 import type { DraftProse } from "./ranking-file.ts";
 
+/** Where a draft's prose came from, as its LLM prose file records it. */
+export type ProseSource = "stat lines" | "LLM" | "assistant" | "mixed";
+
+/**
+ * The prose source of a draft whose LLM prose file holds `prose`, with
+ * `assistant` the sections an assistant wrote: stat lines when it holds none.
+ * Sections it doesn't hold are stat lines, and don't make a draft mixed.
+ */
+export function proseSourceOf(
+  prose: DraftProse,
+  assistant: SectionKey[],
+): ProseSource {
+  const sections = [
+    ...(prose.intro ? ["intro"] : []),
+    ...Object.keys(prose.blurbs),
+  ];
+  if (sections.length === 0) return "stat lines";
+  const byAssistant = new Set<string>(assistant);
+  const assisted = sections.filter((s) => byAssistant.has(s)).length;
+  if (assisted === 0) return "LLM";
+  return assisted === sections.length ? "assistant" : "mixed";
+}
+
 /**
  * The LLM prose file (`week-NN.llm.md`) beside a draft: each section the LLM
  * wrote, word for word, under the draft's `created_at`, so a later read can

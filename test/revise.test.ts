@@ -740,7 +740,7 @@ describe("a revision's LLM calls", () => {
     await published(dir, deps);
 
     expect((await stats(dir)).weeks).toEqual([
-      expect.objectContaining({ week: 8, llmUsed: true, llmTextKept: 1 }),
+      expect.objectContaining({ week: 8, proseSource: "LLM", llmTextKept: 1 }),
     ]);
   });
 });

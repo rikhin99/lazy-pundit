@@ -1,12 +1,13 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { draft, publish, stats } from "../src/index.ts";
+import { draft, handIn, publish, stats } from "../src/index.ts";
 import { scriptedLlm } from "./support/llm.ts";
 import {
   atWeek,
   fearTheTurtle,
   fixedClock,
+  llmProsePath,
   plainReply,
   published,
   rankingsDir,
@@ -33,7 +34,7 @@ function withWrongRecord(text: string): string {
 }
 
 describe("stats", () => {
-  test("a week drafted without an LLM: minutes to publish, moved teams, LLM unused and blurb problems", async () => {
+  test("a week drafted without an LLM: minutes to publish, moved teams, stat lines and blurb problems", async () => {
     const { dir, deps } = await fearTheTurtle(8);
     const { path } = await draft(dir, deps);
     await writeFile(
@@ -55,7 +56,7 @@ describe("stats", () => {
         minutesToPublish: 42,
         movedTeams: 3,
         placesMoved: 4,
-        llmUsed: false,
+        proseSource: "stat lines",
         blurbProblems: { hard: 1, soft: 0 },
       },
     ]);
@@ -85,10 +86,87 @@ describe("stats", () => {
     expect(summary.weeks).toEqual([
       expect.objectContaining({
         minutesToPublish: 30,
-        llmUsed: true,
+        proseSource: "LLM",
         llmTextKept: 53 / 61,
       }),
     ]);
+  });
+});
+
+describe("stats: a week an assistant wrote", () => {
+  /**
+   * Week 8 drafted without a key (stat lines) or by the LLM provider, the first
+   * team's blurb handed in as "Mine, all mine." and the draft returned with it.
+   */
+  async function handedIn(by: "stat lines" | "provider") {
+    const ws = await fearTheTurtle(8);
+    if (by === "provider") {
+      ws.deps.llm = scriptedLlm(await plainReply());
+      ws.deps.env.anthropicApiKey = KEY;
+    }
+    const { path } = await draft(ws.dir, ws.deps);
+    const reply = join(ws.dir, "reply.md");
+    await writeFile(reply, `## {team=${FIRST_TEAM}}\nMine, all mine.\n`);
+    await handIn(ws.dir, reply);
+    return { ...ws, path };
+  }
+
+  test("a stat-line draft with a blurb handed in is a tool week written by an assistant, its text kept measured", async () => {
+    const { dir, deps, path } = await handedIn("stat lines");
+    // "Mine, all mine." to "Mine, all of it.": 2 of its 3 words kept.
+    await writeFile(
+      path,
+      (await readFile(path, "utf8")).replace(
+        "Mine, all mine.",
+        "Mine, all of it.",
+      ),
+    );
+    await publish(dir, deps);
+
+    const summary = await stats(dir);
+
+    expect(summary.weeks).toEqual([
+      expect.objectContaining({ proseSource: "assistant", llmTextKept: 2 / 3 }),
+    ]);
+    expect(summary.text.split("\n").slice(1)).toEqual([
+      "2025 week 8: 0 min to publish · no teams moved · assistant, 67% of its text kept · 0 hard and 0 soft blurb problems",
+      "Median: 0 min to publish · no teams moved · LLM used in 1 of 1 week, 67% of its text kept · 0 hard and 0 soft blurb problems",
+    ]);
+  });
+
+  test("a provider draft with a blurb handed in is mixed", async () => {
+    const { dir, deps } = await handedIn("provider");
+    await publish(dir, deps);
+
+    const summary = await stats(dir);
+
+    expect(summary.weeks).toEqual([
+      expect.objectContaining({ proseSource: "mixed", llmTextKept: 1 }),
+    ]);
+    expect(summary.text).toContain(" · mixed, 100% of its text kept · ");
+  });
+});
+
+describe("stats: an LLM prose file written by hand", () => {
+  test("the draft's own LLM prose file holding no sections is stat lines, with no text kept to measure", async () => {
+    const { dir, deps } = await fearTheTurtle(8);
+    const { path } = await draft(dir, deps);
+    const createdAt = /^created_at: (.+)$/m.exec(
+      await readFile(path, "utf8"),
+    )?.[1];
+    await writeFile(
+      llmProsePath(path),
+      `---\nformat: 1\nseason: 2025\nweek: 8\ncreated_at: ${createdAt}\n---\n`,
+    );
+    await publish(dir, deps);
+
+    const summary = await stats(dir);
+
+    expect(summary.weeks).toEqual([
+      expect.not.objectContaining({ llmTextKept: expect.anything() }),
+    ]);
+    expect(summary.weeks[0]?.proseSource).toBe("stat lines");
+    expect(summary.text).toContain(" · stat lines · ");
   });
 });
 
@@ -103,14 +181,14 @@ describe("stats: a week drafted again", () => {
     return { ...ws, path };
   }
 
-  test("drafted again without the LLM, at the same second, it reports the LLM unused", async () => {
+  test("drafted again without the LLM, at the same second, it reports stat lines", async () => {
     const { dir, deps } = await llmDraftDeleted();
     delete deps.env.anthropicApiKey;
     await draft(dir, deps);
     await publish(dir, deps);
 
     expect((await stats(dir)).weeks).toEqual([
-      expect.objectContaining({ llmUsed: false }),
+      expect.objectContaining({ proseSource: "stat lines" }),
     ]);
   });
 
@@ -130,7 +208,7 @@ describe("stats: a week drafted again", () => {
     });
 
     expect((await stats(dir)).weeks).toEqual([
-      expect.objectContaining({ llmUsed: false }),
+      expect.objectContaining({ proseSource: "stat lines" }),
     ]);
   });
 });
@@ -173,7 +251,7 @@ describe("stats: files it can't use", () => {
     expect((await stats(dir)).text).toBe(
       [
         "Lazy Pundit demand-test summary: 1 published ranking week",
-        "2025 week 8: 0 min to publish · no teams moved · LLM unused · 0 hard and 0 soft blurb problems",
+        "2025 week 8: 0 min to publish · no teams moved · stat lines · 0 hard and 0 soft blurb problems",
         "Median: 0 min to publish · no teams moved · LLM used in 0 of 1 week · 0 hard and 0 soft blurb problems",
         "Couldn't read 2025/week-08.llm.md: ✖ Invalid input: expected number, received undefined\n  → at season\n✖ Invalid input: expected number, received undefined\n  → at week\n✖ Invalid input: expected string, received undefined\n  → at created_at",
       ].join("\n"),
@@ -219,9 +297,9 @@ describe("stats: the pasteable summary", () => {
     expect(summary.text).toBe(
       [
         "Lazy Pundit demand-test summary: 3 published ranking weeks",
-        "2025 week 8: 30 min to publish · no teams moved · LLM used, 87% of its text kept · 0 hard and 0 soft blurb problems",
-        "2025 week 9: 50 min to publish · 3 teams moved, 4 places in all · LLM unused · 1 hard and 0 soft blurb problems",
-        "2025 week 10: 20 min to publish · no teams moved · LLM unused · 0 hard and 0 soft blurb problems",
+        "2025 week 8: 30 min to publish · no teams moved · LLM, 87% of its text kept · 0 hard and 0 soft blurb problems",
+        "2025 week 9: 50 min to publish · 3 teams moved, 4 places in all · stat lines · 1 hard and 0 soft blurb problems",
+        "2025 week 10: 20 min to publish · no teams moved · stat lines · 0 hard and 0 soft blurb problems",
         "Median: 30 min to publish · no teams moved · LLM used in 1 of 3 weeks, 87% of its text kept · 0 hard and 0 soft blurb problems",
       ].join("\n"),
     );
@@ -239,7 +317,7 @@ describe("stats: the pasteable summary", () => {
     expect((await stats(dir)).text).toBe(
       [
         "Lazy Pundit demand-test summary: 1 published ranking week",
-        "2025 week 8: minutes to publish not recorded · no teams moved · LLM unused · blurb problems not recorded",
+        "2025 week 8: minutes to publish not recorded · no teams moved · stat lines · blurb problems not recorded",
         "Median: minutes to publish not recorded · no teams moved · LLM used in 0 of 1 week · blurb problems not recorded",
       ].join("\n"),
     );

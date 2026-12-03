@@ -558,11 +558,11 @@ _Avoid_: Test suite, usage stats
 The builder's Stage 1 trial with real pundits ranking their own leagues, to learn whether the tool earns a place in their week. It gathers no telemetry: what the builder learns, each pundit chooses to paste.
 
 **Demand-test summary**:
-What `stats` prints, read from the pundit's frozen copies and LLM prose files alone, for the pundit to paste to the builder during the demand test. For each published ranking week, it shows the minutes from the draft's start to its first publish, how many teams were moved and by how many places in all (measured against the starting order at publish; "no starting order" for week 0, which is left out of that median), the LLM text kept, whether the LLM was used and the blurb problems at publish. Then it gives the medians. Nothing is sent anywhere: the pundit chooses what to paste.
+What `stats` prints, read from the pundit's frozen copies and LLM prose files alone, for the pundit to paste to the builder during the demand test. For each published ranking week, it shows the minutes from the draft's start to its first publish, how many teams were moved and by how many places in all (measured against the starting order at publish; "no starting order" for week 0, which is left out of that median), its prose source, the LLM text kept unless that's stat lines, and the blurb problems at publish. A week an assistant wrote counts as one the LLM was used in. Then it gives the medians. Nothing is sent anywhere: the pundit chooses what to paste.
 _Avoid_: Usage stats, usage summary
 
 **LLM text kept**:
-The share of the LLM's words, as its LLM prose file holds them, that the frozen copy still has in the same order and in the same section, with tags left out. A week where the LLM wasn't used has none to measure.
+The share of the LLM's words, as its LLM prose file holds them, that the frozen copy still has in the same order and in the same section, with tags left out. An assistant's sections count as the LLM provider's. A week where the LLM wasn't used has none to measure.
 
 ## Surfaces
 

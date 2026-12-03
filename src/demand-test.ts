@@ -1,4 +1,8 @@
-import type { LlmProseFile } from "./llm-prose-file.ts";
+import {
+  type LlmProseFile,
+  type ProseSource,
+  proseSourceOf,
+} from "./llm-prose-file.ts";
 import type { BlurbProblems, RankingFile } from "./ranking-file.ts";
 import { type RankingWeek, readRankingWeeks } from "./ranking-weeks.ts";
 import { stripTags } from "./validator.ts";
@@ -17,9 +21,9 @@ export interface DemandTestWeek {
   movedTeams?: number;
   /** The places those teams were moved, in all; absent at week 0. */
   placesMoved?: number;
-  /** Whether the LLM wrote any section of the week's draft. */
-  llmUsed: boolean;
-  /** The LLM text kept, from 0 to 1, when the LLM was used. */
+  /** Where the week's prose came from; the LLM was used unless it's stat lines. */
+  proseSource: ProseSource;
+  /** The LLM text kept, from 0 to 1, when the prose source isn't stat lines. */
   llmTextKept?: number;
   /** The blurb problems the frozen copy was published with; unknown for one that predates the record. */
   blurbProblems?: BlurbProblems;
@@ -57,7 +61,7 @@ export async function stats(workspaceDir: string): Promise<DemandTestSummary> {
         ),
       }),
       ...moves(w.frozenCopy),
-      ...llmUse(w.frozenCopy, w.llmProse),
+      ...proseUse(w.frozenCopy, w.llmProse),
       ...(meta.blurb_problems && { blurbProblems: meta.blurb_problems }),
     });
   }
@@ -78,7 +82,7 @@ function summaryText(
   }
   const known = <T>(values: (T | undefined)[]) =>
     values.filter((v): v is T => v !== undefined);
-  const used = weeks.filter((w) => w.llmUsed);
+  const used = weeks.filter((w) => w.proseSource !== "stat lines");
   const problems = known(weeks.map((w) => w.blurbProblems));
   const median = [
     timing(medianOf(known(weeks.map((w) => w.minutesToPublish)))),
@@ -102,7 +106,7 @@ function summaryText(
       [
         `${w.season} week ${w.week}: ${timing(w.minutesToPublish)}`,
         moved(w.movedTeams, w.placesMoved),
-        w.llmUsed ? `LLM used${keptText(w.llmTextKept)}` : "LLM unused",
+        `${w.proseSource}${keptText(w.llmTextKept)}`,
         blurbProblemsText(w.blurbProblems),
       ].join(" · "),
     ),
@@ -157,18 +161,21 @@ function medianOf(values: number[]): number | undefined {
 }
 
 /**
- * Whether the LLM wrote any of the week's draft, and if so the LLM text kept:
- * the share of its words the frozen copy still has, in order, in the same
- * section, tags left out. An LLM prose file from another draft of the week
- * (another `created_at`) isn't this one's.
+ * The week's prose source, and unless it's stat lines the LLM text kept: the
+ * share of the LLM's words the frozen copy still has, in order, in the same
+ * section, tags left out. An assistant's sections are measured as the LLM
+ * provider's. An LLM prose file from another draft of the week (another
+ * `created_at`) isn't this one's.
  */
-function llmUse(
+function proseUse(
   frozen: RankingFile,
   file: LlmProseFile | undefined,
-): Pick<DemandTestWeek, "llmUsed" | "llmTextKept"> {
+): Pick<DemandTestWeek, "proseSource" | "llmTextKept"> {
   if (!file || file.createdAt !== frozen.meta.created_at) {
-    return { llmUsed: false };
+    return { proseSource: "stat lines" };
   }
+  const proseSource = proseSourceOf(file.prose, file.assistant);
+  if (proseSource === "stat lines") return { proseSource };
   const published = new Map<string, string>();
   for (const e of frozen.entries) {
     if (e.kind === "team") published.set(e.team, e.blurb);
@@ -184,7 +191,7 @@ function llmUse(
     total += from.length;
     keptWords += keptInOrder(from, words(now ?? ""));
   }
-  return { llmUsed: true, llmTextKept: total === 0 ? 1 : keptWords / total };
+  return { proseSource, llmTextKept: total === 0 ? 1 : keptWords / total };
 }
 
 /** A section's words, lowercased, with tags and punctuation left out. */

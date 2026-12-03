@@ -234,7 +234,7 @@ test("stats prints the demand-test summary to paste, with no replay to fetch fro
   expect(stdout).toBe(
     [
       "Lazy Pundit demand-test summary: 1 published ranking week",
-      "2025 week 8: 0 min to publish · no teams moved · LLM unused · 0 hard and 0 soft blurb problems",
+      "2025 week 8: 0 min to publish · no teams moved · stat lines · 0 hard and 0 soft blurb problems",
       "Median: 0 min to publish · no teams moved · LLM used in 0 of 1 week · 0 hard and 0 soft blurb problems",
       "",
     ].join("\n"),

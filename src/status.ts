@@ -9,16 +9,14 @@ import { readConfig } from "./config.ts";
 import { diff } from "./data-diff.ts";
 import type { Deps } from "./deps.ts";
 import type { League } from "./league.ts";
+import { type ProseSource, proseSourceOf } from "./llm-prose-file.ts";
 import { type PublishState, publishStateOf } from "./publish.ts";
 import { lastCompleteSnapshot } from "./refresh.ts";
 import { llmProseFile } from "./revise.ts";
 import type { Platform } from "./snapshot.ts";
 import { rankingsDir, readWorkspace } from "./workspace.ts";
 
-/** Where a draft's prose came from, as its LLM prose file records it. */
-export type ProseSource = "stat lines" | "LLM" | "assistant" | "mixed";
-
-export type { PublishState };
+export type { ProseSource, PublishState };
 
 /** Where a league stands, as its status line says it. */
 export interface LeagueStatus {
@@ -76,7 +74,7 @@ export async function status(
     checked.problems.filter((p) => p.severity === severity).length;
   const draft = {
     week: checked.week,
-    proseSource: await proseSourceOf(checked),
+    proseSource: await draftProseSource(checked),
     problems: { hard: count("hard"), soft: count("soft") },
     publishState: await publishStateOf(checked),
     dataChanged: last !== undefined && dataChanged(checked, last.league),
@@ -93,20 +91,11 @@ export async function status(
 
 /**
  * The draft's prose source from its LLM prose file: stat lines with none, or
- * with one left by a draft made before it (another `created_at`). Sections the
- * file doesn't hold are stat lines, and don't make a draft mixed.
+ * with one left by a draft made before it (another `created_at`).
  */
-async function proseSourceOf(checked: CheckedDraft): Promise<ProseSource> {
+async function draftProseSource(checked: CheckedDraft): Promise<ProseSource> {
   const { prose, byAssistant } = await llmProseFile(checked);
-  const sections = [
-    ...(prose.intro ? ["intro"] : []),
-    ...Object.keys(prose.blurbs),
-  ];
-  if (sections.length === 0) return "stat lines";
-  const assistant = new Set<string>(byAssistant);
-  const assisted = sections.filter((s) => assistant.has(s)).length;
-  if (assisted === 0) return "LLM";
-  return assisted === sections.length ? "assistant" : "mixed";
+  return proseSourceOf(prose, byAssistant);
 }
 
 /** Whether `newest` has data changes against the draft's own snapshot. */
