@@ -210,6 +210,35 @@ describe("recent lore in the prompt", () => {
     expect(recentLore((llm.requests[1] as LlmRequest).prompt)).toBe(block);
   });
 
+  test("leaves out a published week note's citations, which raise no lore repeat", async () => {
+    const { dir, deps, llm } = await publishedWeeks(
+      {
+        7: { intro: "[the 2019 trade veto]{lore=league}" },
+        8: { hustle: "[the kayak bet]{lore=week}" },
+      },
+      "nothing",
+    );
+
+    await draft(dir, deps);
+    await rm(join(rankingsDir(dir), "week-09.md"));
+    await rm(join(rankingsDir(dir), "week-09.llm.md"), { force: true });
+    await citedDraft(dir, deps, {
+      "Bench Mob": "[the kayak bet]{lore=week}",
+      "Gus Bus": "[The kayak bet]{lore=league}",
+    });
+
+    expect(recentLore((llm.requests[0] as LlmRequest).prompt)).toBe(
+      [
+        "## Recent lore",
+        FIRST_DRAFT_LINE,
+        `- w7 {lore=league}: "the 2019 trade veto"`,
+        "",
+        "",
+      ].join("\n"),
+    );
+    expect(await loreProblems(dir)).toEqual([]);
+  });
+
   test("a revision's prompt has the block, with the pundit's instruction as a reason to reuse", async () => {
     const { dir, deps, llm } = await publishedWeeks({
       6: { hustle: "[the league's dentist]{lore=manager:bo}" },

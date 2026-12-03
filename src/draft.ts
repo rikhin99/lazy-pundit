@@ -39,6 +39,7 @@ import {
   loadLore,
   noEntriesYet,
   refuseLocal,
+  refuseLocalLines,
   sentLore,
   type ValidatorNames,
   validatorNames,
@@ -70,6 +71,7 @@ import {
   stakesWarnings,
 } from "./stakes.ts";
 import { stripTags } from "./validator.ts";
+import { loadWeekNote, withWeekNote } from "./week-note.ts";
 import {
   rankingsDir,
   readWorkspace,
@@ -130,10 +132,10 @@ export async function draft(
     if (more.length > 0) opts.onWarnings?.(more);
   };
   const ws = await readWorkspace(workspaceDir);
-  const lore = await loadLore(ws);
-  refuseLocal(lore);
-  warn(lore.warnings);
-  if (noEntriesYet(lore)) warn([noEntriesWarning(ws.dir)]);
+  const loreFile = await loadLore(ws);
+  refuseLocal(loreFile);
+  warn(loreFile.warnings);
+  if (noEntriesYet(loreFile)) warn([noEntriesWarning(ws.dir)]);
   // Before the fetch, so a malformed league.md costs nothing.
   const { stakes, warnings: leagueFileWarnings } = await loadLeagueFile(ws);
   warn(leagueFileWarnings);
@@ -143,8 +145,13 @@ export async function draft(
   const credentials = await loadCredentials(deps);
   warn(credentials.warnings);
   const fetched = await fetchOrContinue(ws, deps, { credentials });
-  const names = validatorNames(lore, fetched.league, ws.handles, stakes);
   const week = fetched.league.lastScoredWeek;
+  // Once the week is known: its note joins the lore, and no other week's.
+  const note = await loadWeekNote(rankingsDir(ws), week);
+  const lore = withWeekNote(loreFile, note);
+  if (note) refuseLocalLines(note.file, note.localLines);
+  warn(note?.warnings ?? []);
+  const names = validatorNames(lore, fetched.league, ws.handles, stakes);
   const preseason = week === 0;
   // Before anything is written: a preseason draft has no week to include.
   if (preseason && opts.includeInProgress) {

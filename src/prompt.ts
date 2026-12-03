@@ -3,6 +3,7 @@ import type { DraftContext } from "./draft-context.ts";
 import { list } from "./evidence-pack.ts";
 import type { TeamId } from "./league.ts";
 import type { FailedSection, GateFaults } from "./llm-gate.ts";
+import { WEEK_SECTION } from "./lore.ts";
 import { type Persona, PRESETS } from "./persona.ts";
 import type { EvidenceValue } from "./validator/types.ts";
 
@@ -279,7 +280,9 @@ export function loreBlock(ctx: DraftContext): string {
   const blocks = sections.map((s) => {
     const about = s.teams.map(nameOf).join(" and ");
     const heading = !about
-      ? s.name
+      ? s.name === WEEK_SECTION
+        ? `${s.name} (a note for this week only)`
+        : s.name
       : s.name.startsWith("manager:")
         ? `${s.name} (manages ${about})`
         : `${s.name} (${about})`;

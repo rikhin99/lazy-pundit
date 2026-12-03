@@ -39,7 +39,12 @@ export interface Lore {
   warnings: string[];
   /** Set when there's no `lore.md`, as against one with nothing in it. */
   missing?: true;
+  /** The week note read with it, by its file name, and its lines with a `{local}`. */
+  weekNote?: { file: string; localLines: number[] };
 }
+
+/** The section a week note's lore is cited by, `{lore=week}`, which `lore.md` can't use. */
+export const WEEK_SECTION = "week";
 
 /**
  * What naming a league's teams needs of it: its platform and each team's name
@@ -86,19 +91,9 @@ export function parseLore(text: string): Lore {
   if (!parsed.success) {
     throw new WorkspaceFileError(`lore.md: ${z.prettifyError(parsed.error)}`);
   }
-  const lines = withoutComments(body)
-    .split(/\r?\n/)
-    .map((raw, i) => ({ text: raw.trim(), at: bodyLine + i }));
-  refuseUnknownTags(lines);
-  const lore: Lore = {
-    sections: [],
-    // Commented or not: a marker beside an entry must never fail open.
-    localLines: body.split(/\r?\n/).flatMap((line, i) => {
-      return line.includes("{local}") ? [bodyLine + i] : [];
-    }),
-    warnings: [],
-  };
-  const personal = personalDataWarning(lines);
+  const { lines, localLines } = loreBody("lore.md", body, bodyLine);
+  const lore: Lore = { sections: [], localLines, warnings: [] };
+  const personal = personalDataWarning("lore.md", lines);
   if (personal) lore.warnings.push(personal);
   let section: LoreSection | undefined;
   for (const { text: line, at } of lines) {
@@ -181,10 +176,12 @@ function personalDataKinds(text: string): string[] {
 }
 
 /**
- * The personal-data warning for these lines, if any looks like it holds some.
- * A heading that is a section's own tag holds an ID, not personal data.
+ * The personal-data warning for these lines of `file`, lore's or a week
+ * note's, if any looks like it holds some. A heading that is a section's own
+ * tag holds an ID, not personal data.
  */
-function personalDataWarning(
+export function personalDataWarning(
+  file: string,
   lines: { text: string; at: number }[],
 ): string | undefined {
   const found = lines.flatMap(({ text, at }) => {
@@ -192,13 +189,28 @@ function personalDataWarning(
     return personalDataKinds(text).map((kind) => `line ${at} (${kind})`);
   });
   if (found.length === 0) return undefined;
-  return `lore.md may hold personal data: ${found.join(", ")}. Lore is sent to the LLM provider and copied into each LLM transcript, so remove what shouldn't go there; \`lazy-pundit transcripts delete\` removes the copies.`;
+  return `${file} may hold personal data: ${found.join(", ")}. Lore is sent to the LLM provider and copied into each LLM transcript, so remove what shouldn't go there; \`lazy-pundit transcripts delete\` removes the copies.`;
 }
 
-function refuseUnknownTags(lines: { text: string; at: number }[]): void {
+/**
+ * The body of `file`, `lore.md` or a week note, as lore is read: each line
+ * trimmed with comments removed, at its line in the file, and the lines with
+ * a `{local}`. Refuses any other tag, but in `lore.md` a section's own tag
+ * heading.
+ */
+export function loreBody(
+  file: string,
+  body: string,
+  bodyLine: number,
+): { lines: { text: string; at: number }[]; localLines: number[] } {
+  const lines = withoutComments(body)
+    .split(/\r?\n/)
+    .map((raw, i) => ({ text: raw.trim(), at: bodyLine + i }));
+  const headings = file === "lore.md";
   const unknown: string[] = [];
   for (const { text, at } of lines) {
-    const isSection = SECTION_TAG.test(HEADING.exec(text)?.[1] ?? "");
+    const isSection =
+      headings && SECTION_TAG.test(HEADING.exec(text)?.[1] ?? "");
     for (const [tag] of text.matchAll(/\{[^{}]*\}/g)) {
       if (tag !== "{local}" && !isSection) {
         unknown.push(`line ${at}: ${tag}`);
@@ -206,10 +218,20 @@ function refuseUnknownTags(lines: { text: string; at: number }[]): void {
     }
   }
   if (unknown.length > 0) {
+    const hint = headings
+      ? " (a {manager=<handle>} or {team=<platform>:<id>} is a whole heading)"
+      : "";
     throw new WorkspaceFileError(
-      `lore.md has tags this version doesn't know, so remove each one (a {manager=<handle>} or {team=<platform>:<id>} is a whole heading): ${unknown.join(", ")}`,
+      `${file} has tags this version doesn't know, so remove each one${hint}: ${unknown.join(", ")}`,
     );
   }
+  return {
+    lines,
+    // Commented or not: a marker beside an entry must never fail open.
+    localLines: body.split(/\r?\n/).flatMap((line, i) => {
+      return line.includes("{local}") ? [bodyLine + i] : [];
+    }),
+  };
 }
 
 /** A `## ` heading line, capturing its text; a `###` is no heading. */
@@ -220,7 +242,7 @@ const NICKNAMES_LINE = /^nicknames:(.*)$/i;
 const TYPE_LINE = /^type:/i;
 
 /** A line of lore without its bullet. */
-function itemOf(line: string): string {
+export function itemOf(line: string): string {
   return line.replace(/^[-*]\s+/, "");
 }
 
@@ -279,6 +301,11 @@ function newSection(
   if (!name) {
     throw new WorkspaceFileError(
       `lore.md line ${line}: this heading has no words a {lore=…} tag could cite`,
+    );
+  }
+  if (name === WEEK_SECTION) {
+    throw new WorkspaceFileError(
+      `lore.md line ${line}: a section can't be named ${WEEK_SECTION}, since a week note's {lore=${WEEK_SECTION}} cites that name; rename this heading`,
     );
   }
   const earlier = sections.find((s) => s.name === name);
@@ -408,9 +435,15 @@ export function sentLore(
   };
 }
 
-/** Stops a draft on any `{local}`: no entry marked so may reach the LLM. */
+/**
+ * Stops a draft on any `{local}` in lore or its week note: no entry marked so
+ * may reach the LLM.
+ */
 export function refuseLocal(lore: Lore): void {
   refuseLocalLines("lore.md", lore.localLines);
+  if (lore.weekNote) {
+    refuseLocalLines(lore.weekNote.file, lore.weekNote.localLines);
+  }
 }
 
 /** Stops on any `{local}` at these lines of `file`, which isn't supported yet. */

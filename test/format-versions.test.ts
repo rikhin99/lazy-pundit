@@ -15,6 +15,7 @@ import { personaSchema } from "../src/persona.ts";
 import { punditSettingsSchema } from "../src/pundit-settings.ts";
 import { metaSchema } from "../src/ranking-file.ts";
 import { manifestSchema, SNAPSHOT_FORMAT } from "../src/snapshot.ts";
+import { weekNoteSchema } from "../src/week-note.ts";
 import { workspaceSchema } from "../src/workspace.ts";
 
 /**
@@ -35,8 +36,9 @@ const RECORDED = {
     // Replaced after v0.1.0 (#63 part b): workspace.md's `platform` also takes
     // `espn`, so every v0.1.0 file is still valid under it. Replaced again
     // 2026-11-30 (#162): the LLM prose file takes an optional `assistant`
-    // list, so every earlier file is still valid under it.
-    1: "ce69416338e762a48ee16ef20a643a7f9abd732f86005a541242f3fdd9730d1c",
+    // list, so every earlier file is still valid under it. Replaced again
+    // 2026-12-02 (#165): a week note is a new file, so no earlier file changes.
+    1: "333b890bf45a5458c78efc3eb738ecc0a440a3394717f3753f0bc575b0cd1050",
   } as Record<number, string>,
   SNAPSHOT_FORMAT: {
     1: "12433ddcbaaed4fcea883fea30927bac312c0ec35c823167a93c480e8e79fd42",
@@ -63,6 +65,7 @@ test.each([
       punditSettingsSchema,
       leagueFileSchema,
       llmProseFileSchema,
+      weekNoteSchema,
     ),
   ],
   ["SNAPSHOT_FORMAT", SNAPSHOT_FORMAT, shapeHash(manifestSchema)],

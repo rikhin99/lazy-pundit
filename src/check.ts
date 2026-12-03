@@ -17,6 +17,7 @@ import {
   type NicknameClash,
   type ValidatorNames,
   validatorNames,
+  WEEK_SECTION,
 } from "./lore.ts";
 import {
   type MovementBaseline,
@@ -57,6 +58,7 @@ import {
   type ValidatorInput,
   validate,
 } from "./validator.ts";
+import { loadWeekNote, withWeekNote } from "./week-note.ts";
 import {
   rankingsDir,
   readWorkspace,
@@ -234,7 +236,8 @@ export async function checkDraft(
       { place: i + 1, move: moveOf(baseline, team as TeamId, i + 1) },
     ]),
   ) as Record<TeamId, OrderEvidence>;
-  const lore = await loadLore(ws);
+  // Lore as it is now, with this week's note and no other week's.
+  const lore = withWeekNote(await loadLore(ws), await loadWeekNote(dir, week));
   // The snapshot's names can't be edited, so a nickname that clashes with one
   // is left out and warned of rather than stopping the check.
   const clashes: NicknameClash[] = [];
@@ -563,11 +566,10 @@ export async function recentLore(
       ranking.intro ?? "",
       ...ranking.entries.flatMap((e) => (e.kind === "team" ? [e.blurb] : [])),
     ].flatMap((text) =>
-      loreCitations(text).map(({ section, words }) => ({
-        week,
-        section,
-        words,
-      })),
+      loreCitations(text).flatMap(({ section, words }) =>
+        // A week note was for its own week only.
+        section === WEEK_SECTION ? [] : [{ week, section, words }],
+      ),
     ),
   );
 }

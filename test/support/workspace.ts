@@ -29,7 +29,7 @@ import {
 } from "../../src/index.ts";
 import { SLEEPER_API } from "../../src/sleeper/api.ts";
 import { listSnapshots } from "../../src/snapshot.ts";
-import { readWorkspace } from "../../src/workspace.ts";
+import { readWorkspace, weekStem } from "../../src/workspace.ts";
 import { noLlm } from "./llm.ts";
 
 export const FIXTURES = join(
@@ -160,6 +160,21 @@ ${body}`,
  */
 export async function writeLore(dir: string, body: string): Promise<void> {
   await writeFile(join(dir, "lore.md"), `---\nlore: 1\n---\n${body}`);
+}
+
+/**
+ * Writes the Fear The Turtle pundit's week note for `week` with its front
+ * matter, `body` starting at line 4.
+ */
+export async function writeWeekNote(
+  dir: string,
+  week: number,
+  body: string,
+): Promise<string> {
+  const path = join(rankingsDir(dir), `${weekStem(week)}.notes.md`);
+  await mkdir(rankingsDir(dir), { recursive: true });
+  await writeFile(path, `---\nformat: 1\n---\n${body}`);
+  return path;
 }
 
 /** Writes the Fear The Turtle pundit's `persona.md`. */

@@ -12,7 +12,7 @@ Lore is what the pundits know about a league that the platform data doesn't: man
 
 Ask the operator whether the fact should stay (a nickname, a rivalry, a league history) or is for this week's ranking only (a trash-talk line from this week's chat).
 
-**This week only:** week notes, lore for one ranking week, come with a later release. Say so, and offer to file it in `lore.md` as lasting lore instead, or to leave it out. Write nothing until the operator picks.
+**This week only:** file it in the week's note, not `lore.md`. The week is the last scored week `lazy-pundit status --league <slug>` shows. The note is `week-NN.notes.md` (`week-08.notes.md` for week 8) in the pundit's season folder, `pundits/<pundit>/<season>/`, beside that week's `week-NN.md` draft. If it isn't there, create it with `format: 1` between two `---` lines. Below them it's free text: add `- <the fact>` at the end, in the operator's words, outside any `<!-- … -->` comment, and with no `{…}` tag (a draft refuses the note while any line holds one). A blurb that uses it cites `{lore=week}`. It reaches only that week's `prompt`, hand-ins and revisions, never another week's. Then go to step 3's check.
 
 ## 2. Find the section
 
@@ -29,6 +29,6 @@ File the fact under the section it's about: a manager's own section for a fact a
 
 Add one line to the end of the section, `- <the fact>`, in the operator's words as far as possible. Keep it out of the comments (`<!-- … -->`), which aren't read. Don't mark it `{local}`: a draft refuses `lore.md` while any line holds that marker. Leave the other lines as they are.
 
-Show the operator the line and its section. Then run `lazy-pundit check --league <slug>`, which reads `lore.md` and says if it can't, or warns about personal data, and show anything it says about lore.
+Show the operator the line and its section, or its week note. Then run `lazy-pundit check --league <slug>`, which reads `lore.md` and the latest draft's week note and says if it can't, or warns about personal data, and show anything it says about lore or the note. A note for a week not yet drafted is read, and warned about, by that week's `lazy-pundit draft`.
 
 Lore reaches blurbs written after it: the next `prompt` or `revise --prompt`. It doesn't change the draft's blurbs that are already written; to work it into one, use the `revise` skill.

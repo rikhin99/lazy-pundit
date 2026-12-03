@@ -108,6 +108,7 @@ A hard problem (✗) would put something false in front of the league: fix it, a
 ### Which files are yours
 
 - `pundits/<you>/<season>/week-NN.md`: the week's draft. Edit it.
+- `pundits/<you>/<season>/week-NN.notes.md`: a week note, lore for that week only (this week's trash talk, a bet made this week), which you write by hand beside the draft: `format: 1` between two `---` lines, then free text. It goes with that week's draft, `prompt`, hand-ins and revisions, and never another week's. A sentence that uses it cites `{lore=week}`, so `lore.md` can't have a section named `week`.
 - `lore.md`, `seasons/<season>/league.md` (stakes, house rules and the Log), `pundits/<you>/persona.md` and `pundits/<you>/settings.md` (the power-score method): what `init` asked. Change them with `lazy-pundit setup <step>`, which shows a diff before overwriting a hand edit, or edit them by hand.
 - Leave the rest alone: `workspace.md`, `.snapshots/` (the league data as fetched), `transcripts/`, and each `week-NN.published.md`, the frozen copy of a published week. `week-NN.txt`, `week-NN.tabloid.html` and `week-NN.broadcast.html` are written again on each publish, so an edit to them is lost: edit the draft and publish again.
 
