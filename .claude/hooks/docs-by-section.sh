@@ -81,16 +81,24 @@ Bash)
       echo $doc
       ;;
     (awk)
-      # A section by its regex address is fine; a line number or none isn't.
-      if printf '%s' "$read" | grep -q 'NR' ||
-        ! printf '%s' "$read" | grep -Eq "awk +['\"]?/"; then
+      # A regex address reads a section. A line range (NR) reads part of the
+      # workflow, but is the glossary read step 1 rules out. Neither is whole.
+      if { [ $doc = g ] && printf '%s' "$read" | grep -q 'NR'; } ||
+        ! printf '%s' "$read" | grep -Eq "awk +['\"]?(/|NR)"; then
         echo $doc
       fi
       ;;
     (sed)
-      # `sed -i` edits in place (macOS's takes an empty suffix, `-i ''`).
+      # `sed -i` edits in place (macOS's takes an empty suffix, `-i ''`). No
+      # address (or `1,$`) reads either file whole; a line address reads a
+      # range, refused for the glossary only.
+      if [ $doc = g ]; then
+        whole="[0-9\$]|p['\"]? |['\"]{2}"
+      else
+        whole="(1,\\\$)?p['\"]? |['\"]{2}"
+      fi
       if ! printf '%s' "$read" | grep -Eq 'sed( +-[A-Za-z]+)* +-[A-Za-z]*i' &&
-        printf '%s' "$read" | grep -Eq "sed( +-[A-Za-z]+)* +['\"]?([0-9\$]|p['\"]? |['\"]{2})"; then
+        printf '%s' "$read" | grep -Eq "sed( +-[A-Za-z]+)* +['\"]?($whole)"; then
         echo $doc
       fi
       ;;

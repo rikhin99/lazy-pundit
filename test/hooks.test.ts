@@ -327,6 +327,11 @@ describe("the repo's hooks", () => {
     ["sed -n '/^## 2\\./,/^## 3\\./p' docs/agents/ticket-workflow.md", 0],
     ["grep -n '^## ' docs/agents/ticket-workflow.md", 0],
     ["sed -n 1,999p docs/agents/sweep.md", 0],
+    // In #179's retro a one-line read of the workflow was refused: only a
+    // whole read of it is, where a line range of the glossary is.
+    ["sed -n 48p docs/agents/ticket-workflow.md", 0],
+    ["awk 'NR>=7 && NR<=22' docs/agents/ticket-workflow.md", 0],
+    ["sed -n '1,$p' docs/agents/ticket-workflow.md", 2],
     ["sed -n 294,350p GLOSSARY.md", 2],
     ["sed -n '294,350p' GLOSSARY.md", 2],
     ["sed -ne 294,350p GLOSSARY.md", 2],
