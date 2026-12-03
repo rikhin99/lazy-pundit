@@ -122,7 +122,7 @@ A hard problem (✗) would put something false in front of the league: fix it, a
 
 ## Using Lazy Pundit from Claude Code
 
-No Anthropic key? The `lazy-pundit` plugin teaches Claude Code the week, so it can run the CLI and write the blurbs for you. It needs `lazy-pundit` 0.1.4 or later. Install it once, from a terminal:
+No Anthropic key? The `lazy-pundit` plugin teaches Claude Code the week, so it can run the CLI and write the blurbs for you. It comes from the latest release, so its skills match the released CLI. It first ships in 0.1.4 (until that release is out, installing it fails) and needs `lazy-pundit` 0.1.4 or later. Install it once, from a terminal:
 
 ```sh
 claude plugin install lazy-pundit --marketplace rikhin99/lazy-pundit
@@ -207,10 +207,10 @@ Tests that need the raw files run only when `fixtures/raw/` is present. The fixt
 
 `npm i -g` can't install a git ref whose `package.json` has a `prepare` or `build` script (npm 11.6.1 and 11.21.2 alike). It installs the clone globally, as a link to a temp folder that npm then deletes. So `main` isn't installable, and each release tag points at a release commit made on top of `main`, with the built `dist/` added and no `scripts` block. To cut a release:
 
-1. On `main`, set `package.json`'s version (`npm pkg set version=<version>`, then `npm install --package-lock-only --ignore-scripts`) and the plugin's to match (`version` in `plugins/lazy-pundit/.claude-plugin/plugin.json`; `test/plugin-version.test.ts` fails until they match), and add a `## <version>` entry to `CHANGELOG.md`: what's in it and what isn't yet. Commit.
+1. On `main`, set `package.json`'s version (`npm pkg set version=<version>`, then `npm install --package-lock-only --ignore-scripts`) and the plugin's to match (`version` in `plugins/lazy-pundit/.claude-plugin/plugin.json`; `test/plugin-version.test.ts` fails until they match) and the plugin's tag (`ref` in `.claude-plugin/marketplace.json`, to `v<version>`; the same test checks it), and add a `## <version>` entry to `CHANGELOG.md`: what's in it and what isn't yet. Commit.
 2. Push `main` and wait for CI to pass (`gh run watch`). Its `install:smoke` step has then installed this exact commit the way a pundit would.
-3. Run `npm run -s release -- <version>`. It refuses a tree with changes, a branch other than `main`, a `package.json` with another version, a tag that exists and a CHANGELOG without the entry. Then it builds and tags `v<version>` on the release commit, leaving `main` and your working tree as they are.
-4. Push the tag (`git push origin v<version>`), then make the GitHub release with the printed `gh release create` command. Its notes are the CHANGELOG entry, written to `dist/RELEASE_NOTES.md`.
+3. Run `npm run -s release -- <version>`. It refuses a tree with changes, a branch other than `main`, a `package.json` or marketplace `ref` with another version, a tag that exists and a CHANGELOG without the entry. Then it builds and tags `v<version>` on the release commit, leaving `main` and your working tree as they are.
+4. Push the tag (`git push origin v<version>`) soon after CI passes: Claude Code reads the marketplace from `main`, so from step 2 until the tag is on GitHub a new plugin install names a tag that isn't there and fails. Then make the GitHub release with the printed `gh release create` command. Its notes are the CHANGELOG entry, written to `dist/RELEASE_NOTES.md`.
 5. Check the real install, from GitHub, in a clean HOME:
 
    ```sh

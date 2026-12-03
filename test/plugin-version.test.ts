@@ -15,13 +15,19 @@ test("the lazy-pundit plugin's version is the package's", async () => {
   expect(plugin.version).toBe(pkg.version);
 });
 
-test("the marketplace lists the one plugin, from its own folder, with no version of its own", async () => {
+test("the marketplace lists the one plugin, from its folder at the package version's tag, with no version of its own", async () => {
+  const pkg = await json("package.json");
   const marketplace = await json(".claude-plugin/marketplace.json");
 
   expect(marketplace.plugins).toEqual([
     expect.objectContaining({
       name: "lazy-pundit",
-      source: "./plugins/lazy-pundit",
+      source: {
+        source: "git-subdir",
+        url: "rikhin99/lazy-pundit",
+        path: "plugins/lazy-pundit",
+        ref: `v${pkg.version}`,
+      },
     }),
   ]);
   expect(marketplace.plugins[0]).not.toHaveProperty("version");

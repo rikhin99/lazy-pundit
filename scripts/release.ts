@@ -13,8 +13,9 @@
  *   npm run -s release -- 0.1.0
  *
  * Before tagging it checks: the tree is clean and on `main`, package.json's
- * version is the one given, the tag doesn't exist, and CHANGELOG.md has a
- * `## <version>` entry, whose text it writes to dist/RELEASE_NOTES.md for
+ * version is the one given, so is the plugin's ref in
+ * .claude-plugin/marketplace.json (`v<version>`), the tag doesn't exist, and
+ * CHANGELOG.md has a `## <version>` entry, whose text it writes to dist/RELEASE_NOTES.md for
  * the GitHub release.
  */
 import { execFileSync } from "node:child_process";
@@ -55,6 +56,14 @@ if (branch !== "main") fail(`on ${branch}, not main`);
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 if (pkg.version !== version)
   fail(`package.json is ${pkg.version}, not ${version}`);
+const marketplace = JSON.parse(
+  readFileSync(join(root, ".claude-plugin", "marketplace.json"), "utf8"),
+);
+const ref = marketplace.plugins?.[0]?.source?.ref;
+if (ref !== tag)
+  fail(
+    `.claude-plugin/marketplace.json's ref is ${ref ?? "unset"}, not ${tag}`,
+  );
 if (git(["tag", "--list", tag]) !== "") fail(`tag ${tag} already exists`);
 const notes = changelogEntry(
   readFileSync(join(root, "CHANGELOG.md"), "utf8"),

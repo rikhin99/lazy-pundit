@@ -33,7 +33,7 @@ An AI the operator works with, such as Claude Code or Codex, that runs the tool'
 _Avoid_: Agent, bot, LLM provider
 
 **Plugin**:
-The `lazy-pundit` Claude Code plugin this repo publishes, which teaches an assistant the week: its `week`, `lore` and `revise` skills are plain instructions that run the tool's commands, getting the operator's go-ahead in chat before any `--yes` or `--force`. Its version is the package's, and `doctor` warns when the installed plugin's version differs from the tool's.
+The `lazy-pundit` Claude Code plugin this repo publishes, which teaches an assistant the week: its `week`, `lore` and `revise` skills are plain instructions that run the tool's commands, getting the operator's go-ahead in chat before any `--yes` or `--force`. Its version is the package's, it installs from the latest release's tag rather than `main`, and `doctor` warns when the installed plugin's version differs from the tool's.
 
 **Manager**:
 A person who runs a team in the league. A manager stays the same across seasons and platforms, while their team, its name and their platform account can change. A team can have several managers who share it, and a manager can join, leave or come back in any season. A manager isn't a pundit unless they also write rankings.

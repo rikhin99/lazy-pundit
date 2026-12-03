@@ -8,7 +8,12 @@
   "plugins": [
     {
       "name": "lazy-pundit",
-      "source": "./plugins/lazy-pundit",
+      "source": {
+        "source": "git-subdir",
+        "url": "rikhin99/lazy-pundit",
+        "path": "plugins/lazy-pundit",
+        "ref": "v0.1.3"
+      },
       "description": "Skills to run the week, file lore and revise a blurb with the lazy-pundit CLI."
     }
   ]
