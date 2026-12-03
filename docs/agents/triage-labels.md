@@ -24,6 +24,8 @@ Run each command an acceptance criterion names at HEAD before writing the criter
 
 A criterion that relies on another ticket's feature names that ticket, and is written for what HEAD has: check the ticket is closed, and if it isn't, say what the build does until it lands, or list it under Blocked by. In #170, the brief had the `lore` skill file one-week lore "in the week note" while week notes (#165) were still open, and the build stopped to ask.
 
+A criterion that points pundits at a released artifact (a tag, a ref, a path at a release) checks the artifact is there at the latest release (`git ls-tree <tag> <path>`), and if it isn't, says what pundits see until the next release. In #182, the marketplace ref became `v0.1.3`, a tag with no `plugins/` folder, and the spec review found that installs would fail until 0.1.4.
+
 A bug brief's red-first test runs on a fixture that has the bug's shape: check the payload at HEAD with `npm run fixture:show`. A scrubbed fixture is often tidier than the live answer, and then the brief names the patch that restores the shape. In #116, Hot Takery's box scores held only their own week, where ESPN sends the whole schedule, so a literal on the replay was green at HEAD and the red came from `failingOn` with an `answer`.
 
 A brief that words a message: list the states that reach its throw and check its fix holds in each, as CODING_STANDARDS.md's boundary-error rule asks. In #91, the fixed indent hint for front matter that isn't valid YAML also printed for a value with a colon or an unclosed bracket, where it's wrong, and the standards review caught it only after the build.

@@ -22,7 +22,7 @@ Before reading source files, read `docs/agents/module-map.md` (or grep it, for a
 
 ### Implementing a ticket
 
-Follow `docs/agents/ticket-workflow.md`: read the ticket with `npm run -s ticket -- <n>`, then glossary before the first test, then build; after the commit, sweep (step 3) before measuring (step 4).
+Follow `docs/agents/ticket-workflow.md`, a step at a time (`grep -n '^## '` lists them): read the ticket with `npm run -s ticket -- <n>`, then glossary before the first test, then build; after the commit, sweep (step 3) before measuring (step 4).
 
 ### Releasing
 
