@@ -1,12 +1,14 @@
 ---
 name: lore
-description: File a fact about a fantasy league's people in its lazy-pundit lore, in the right section of lore.md. Use when the operator tells you something about a manager, a team, a rivalry or a running joke that the blurbs should know.
-argument-hint: "[league] [fact]"
+description: File, correct or remove a fact about a fantasy league's people in its lazy-pundit lore (lore.md, or a week note). Use when the operator tells you something about a manager, a team, a rivalry or a running joke that the blurbs should know, or asks to fix or take out something the lore says.
+argument-hint: "[league] [fact, or what to correct or remove]"
 ---
 
-# File lore
+# Lore
 
 Lore is what the pundits know about a league that the platform data doesn't: managers, teams, rivalries, running jokes, nicknames. It lives in `lore.md` at the league workspace's root (`~/lazy-pundit/<slug>/lore.md` unless the operator put it elsewhere). It's context for the prose, never evidence, and a blurb that uses an entry cites its section.
+
+The operator asks for one of three things: to file a new fact (steps 1 to 3), or to correct or remove one already there (steps 4 to 7).
 
 ## 1. Lasting, or this week only?
 
@@ -32,3 +34,30 @@ Add one line to the end of the section, `- <the fact>`, in the operator's words 
 Show the operator the line and its section, or its week note. Then run `lazy-pundit check --league <slug>`, which reads `lore.md` and the latest draft's week note and says if it can't, or warns about personal data, and show anything it says about lore or the note. A note for a week not yet drafted is read, and warned about, by that week's `lazy-pundit draft`.
 
 Lore reaches blurbs written after it: the next `prompt` or `revise --prompt`. It doesn't change the draft's blurbs that are already written; to work it into one, use the `revise` skill.
+
+## 4. Find the entries to correct or remove
+
+Search two places, sections as in step 2:
+
+- `lore.md`: every section, outside comments.
+- The latest draft's week note: the draft week `lazy-pundit status --league <slug>` shows (`draft week M`): that week's `week-NN.notes.md` in the pundit's season folder. Leave other weeks' notes alone: no command sends them again.
+
+Match what the operator means, not only their words. "Everything about their relationship" can be lines in `Relationships`, in each manager's section and in `Running jokes`, and a nickname that comes from it. List every matching line with where it is (its section's heading, or "week note"), exactly as it reads. When a correction could mean more than one line, ask which. When nothing matches, say so and change nothing.
+
+## 5. Correct
+
+Show each line as it is and as it will be. Only on the operator's go-ahead, replace that line and nothing else: it stays in its section, keeps its `- `, and every other line stays as it is. The new line follows the rules in steps 1 and 3. To correct a nickname, change that name in the `nicknames:` line and keep the others. Then go to step 7.
+
+## 6. Remove
+
+Show every line that goes, each with its section or "week note". Only on the operator's go-ahead, delete those lines and nothing else.
+
+When a removal leaves a `lore.md` section with no entries, ask whether to remove its heading too. Keep a manager's or team's heading that still has a `nicknames:` line unless the operator says to remove it, since nicknames are entries too (the validator uses them to tell which team a sentence is about). A week note left with no lines stays, its front matter only; it then counts as no note, so `check` flags every `{lore=week}` citation in that week's draft.
+
+## 7. Check, then offer revisions
+
+Run `lazy-pundit check --league <slug>` and show what it says about lore or the week note. A blurb citing a section that's no longer there is now a problem.
+
+Then read the latest draft, `pundits/<pundit>/<season>/week-NN.md`. Each blurb starts `## <team name> {team=…}`, and the intro `## Intro {intro}`. A blurb cites a section with `{lore=<section>}`: `manager:<handle>`, `team:<platform>:<id>`, `league`, or a made-up heading in lower case with dashes (`## Running jokes` is `running-jokes`), and the week note is `week`. Name each blurb, and the intro, that cites a section you changed, with the words its tag sits on. As step 3 says, lore reaches only blurbs written after it, so these still say what you just corrected or removed: offer to revise each through the `revise` skill, with an instruction such as "drop the line about <the fact>" or "use <the corrected fact>", and revise only the ones the operator says yes to. When none cites it, say so.
+
+If the operator wants the topic never to come back, tell them lazy-pundit can't yet keep an off-limits topic out of the rankings. Recent lore shows the next drafts what the league's last three published weeks cited, so a removed joke can come back from there: when a section's heading is gone, its citations leave recent lore at once, but while the heading stays, its citations stay for up to three published weeks, removed lines' words included. A week note's citations are never recent lore.

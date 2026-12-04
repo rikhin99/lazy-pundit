@@ -132,7 +132,7 @@ claude plugin install lazy-pundit --marketplace rikhin99/lazy-pundit
 (or `/plugin install lazy-pundit --marketplace rikhin99/lazy-pundit` inside Claude Code), then restart Claude Code. It adds three skills:
 
 - **`/lazy-pundit:week [league…]`** runs the week for one league, several, or `all`: `status`, then `draft` or `refresh`, then it writes the intro and blurbs from `lazy-pundit prompt` and hands them in with `draft --from`, rewriting any section that fails the check up to twice, runs `check`, and stops to show you the drafts.
-- **`/lazy-pundit:lore`** files something you tell it about the league's people in the right section of `lore.md`.
+- **`/lazy-pundit:lore`** files something you tell it about the league's people in the right section of `lore.md`, or corrects or removes an entry after showing you the change, then names the latest draft's blurbs that cite it and offers to revise them.
 - **`/lazy-pundit:revise <team|intro> "<instruction>"`** writes a revision of one blurb or the intro through `revise --prompt` and `revise --from`.
 
 You can also just ask ("do this week's rankings for all my leagues"). What the assistant may and may not do:
