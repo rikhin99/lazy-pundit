@@ -18,6 +18,7 @@ import {
   published,
   rankingsDir,
   withFrontMatter,
+  writeLore,
 } from "./support/workspace.ts";
 
 const KEY = "sk-ant-api03-test-key";
@@ -30,17 +31,30 @@ interface Cited {
   hustle?: string;
 }
 
+/** A lore section's heading and entry, as `LORE` writes it. */
+const SECTION = {
+  league: "## League\n- Founded in a pub\n",
+  bo: "## {manager=bo}\n- Bo is a dentist\n",
+  cy: "## {manager=cy}\n- Cy punted in 2018\n",
+  gone: "## {manager=gone}\n- Still on dial-up\n",
+  runningJokes: "## Running Jokes\n- The 2019 trade veto\n",
+};
+
+/** Lore with every section these tests cite. */
+const LORE = Object.values(SECTION).join("\n");
+
 /**
- * Fear The Turtle with a frozen copy of each week in `weeks` (week 8's
- * stat-line ranking, its week changed), its intro and the Hustle's blurb
- * opening with the given cited words, and deps for week 9 with a key and
- * a scripted LLM.
+ * Fear The Turtle with `LORE` and a frozen copy of each week in `weeks`
+ * (week 8's stat-line ranking, its week changed), its intro and the
+ * Hustle's blurb opening with the given cited words, and deps for week 9
+ * with a key and a scripted LLM.
  */
 async function publishedWeeks(
   weeks: Record<number, Cited>,
   ...replies: string[]
 ) {
   const ws = await fearTheTurtle(8);
+  await writeLore(ws.dir, LORE);
   await draft(ws.dir, ws.deps);
   await published(ws.dir, ws.deps);
   const dir = rankingsDir(ws.dir);
@@ -74,6 +88,9 @@ function recentLore(prompt: string): string | undefined {
 
 const FIRST_DRAFT_LINE =
   "What the last published weeks cited from the lore. Don't reuse these words, or the joke behind them, unless this week calls back to one on purpose.";
+
+const REVISION_LINE =
+  "What the last published weeks cited from the lore. Don't reuse these words, or the joke behind them, unless this week calls back to one on purpose, or the pundit's instruction asks for it.";
 
 describe("the seasoning rule", () => {
   test("is in the first draft's instructions and not a revision's", () => {
@@ -256,7 +273,7 @@ describe("recent lore in the prompt", () => {
     expect(recentLore((llm.requests[0] as LlmRequest).prompt)).toBe(
       [
         "## Recent lore",
-        "What the last published weeks cited from the lore. Don't reuse these words, or the joke behind them, unless this week calls back to one on purpose, or the pundit's instruction asks for it.",
+        REVISION_LINE,
         `- w6 {lore=manager:bo}: "the league's dentist"`,
         `- w8 {lore=league}: "the 2019 trade veto"`,
         "",
@@ -386,6 +403,125 @@ describe("check's lore repeats", () => {
       await spoiledWeek7((path) => chmod(path, 0o000));
     },
   );
+});
+
+describe("a lore section removed after it was cited", () => {
+  /** Weeks 7 and 8 citing `{lore=manager:gone}` and `{lore=league}`. */
+  const goneAndLeague = () =>
+    publishedWeeks({
+      7: { hustle: "[still on dial-up]{lore=manager:gone}" },
+      8: { intro: "[the 2019 trade veto]{lore=league}" },
+    });
+
+  /** Rewrites `lore.md` as `LORE` without its `manager:gone` section. */
+  const removeGone = (dir: string) =>
+    writeLore(dir, LORE.replace(`${SECTION.gone}\n`, ""));
+
+  test("leaves the prompt's recent lore, and a section still in lore.md stays", async () => {
+    const { dir, deps, llm } = await goneAndLeague();
+    await removeGone(dir);
+
+    await draft(dir, deps);
+
+    expect(recentLore((llm.requests[0] as LlmRequest).prompt)).toBe(
+      [
+        "## Recent lore",
+        FIRST_DRAFT_LINE,
+        `- w8 {lore=league}: "the 2019 trade veto"`,
+        "",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("leaves a revision's recent lore", async () => {
+    const { dir, deps, llm } = await goneAndLeague();
+    const { anthropicApiKey: _, ...noKey } = deps.env;
+    await draft(dir, { ...deps, env: noKey });
+    await removeGone(dir);
+
+    await revise(dir, deps, {
+      target: "Hail Mary Hustle",
+      instruction: "make it shorter",
+      yes: true,
+    });
+
+    expect(recentLore((llm.requests[0] as LlmRequest).prompt)).toBe(
+      [
+        "## Recent lore",
+        REVISION_LINE,
+        `- w8 {lore=league}: "the 2019 trade veto"`,
+        "",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("with every cited section removed, the prompt has no block", async () => {
+    const { dir, deps, llm } = await goneAndLeague();
+    await writeLore(dir, SECTION.bo);
+
+    await draft(dir, deps);
+
+    expect((llm.requests[0] as LlmRequest).prompt).not.toContain(
+      "## Recent lore",
+    );
+  });
+
+  test("with no lore.md, the prompt has no block", async () => {
+    const { dir, deps, llm } = await goneAndLeague();
+    await rm(join(dir, "lore.md"));
+
+    await draft(dir, deps);
+
+    expect((llm.requests[0] as LlmRequest).prompt).not.toContain(
+      "## Recent lore",
+    );
+  });
+
+  test("raises no lore repeat, as it does while the section exists", async () => {
+    const { dir, deps } = await goneAndLeague();
+    const text = await citedDraft(dir, deps, {
+      "Bench Mob": "[still on dial-up]{lore=manager:gone}",
+    });
+    expect(await loreProblems(dir)).toEqual([
+      {
+        severity: "soft",
+        team: "sleeper:3",
+        section: "Bench Mob",
+        line: lineUnder(text, "Bench Mob"),
+        text: "still on dial-up",
+        kind: "lore-repeat",
+        reason: "repeats the lore joke from week 7 ({lore=manager:gone})",
+      },
+    ]);
+
+    await removeGone(dir);
+
+    expect(await loreProblems(dir)).toEqual([]);
+  });
+
+  test("a heading whose case and spacing changed, still cited by the same tag, keeps its citations", async () => {
+    const { dir, deps, llm } = await publishedWeeks({
+      8: { hustle: "[the 2019 trade veto]{lore=running-jokes}" },
+    });
+    await writeLore(
+      dir,
+      LORE.replace("## Running Jokes\n", "## RUNNING   jokes\n"),
+    );
+
+    await draft(dir, deps);
+
+    expect(recentLore((llm.requests[0] as LlmRequest).prompt)).toBe(
+      [
+        "## Recent lore",
+        FIRST_DRAFT_LINE,
+        `- w8 {lore=running-jokes}: "the 2019 trade veto"`,
+        "",
+        "",
+      ].join("\n"),
+    );
+  });
 });
 
 describe("check's lore-heavy item", () => {

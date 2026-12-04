@@ -18,6 +18,7 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 
 ### Fixed
 
+- Removing a section from `lore.md` now takes its jokes out of the recent lore every draft, `prompt` and revision is shown, and out of `check`'s lore repeats, at once rather than after three published weeks. A section you only renamed in case or spacing, still cited by the same `{lore=…}` tag, keeps its citations. Removing one entry from a section that stays doesn't count (#188).
 - A publish that froze the week but couldn't write `week-NN.txt` or a style page (a folder in the way, say) no longer leaves the week looking done. `status` and `publish --all` now read it as `published, outputs missing`, and `publish --all` picks it up again. Publishing it again, alone or with `--all`, writes only the missing files and keeps its edition, so the league doesn't see an edition 2 of nothing new: `publish` prints `Week 8 stays edition 1; wrote its missing files:` and the files. The message after a failed write now says the next `publish` writes what's missing and keeps the edition.
 
 ## 0.1.3

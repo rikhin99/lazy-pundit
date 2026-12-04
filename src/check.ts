@@ -281,7 +281,7 @@ export async function checkDraft(
       written,
       ranking,
       teamNames(league),
-      await recentLore(dir, week),
+      await recentLore(dir, week, names.sections.lore),
     ),
     ...loreHeavy(ranking),
   );
@@ -554,11 +554,14 @@ function lineOf(text: string, offset: number): number {
  * The recent lore for a draft of `week`: the lore citations in the season's
  * last three published weeks before it, each week's intro first, then its
  * teams in ranking order. A recent week whose frozen copy can't be opened
- * or parsed is left out.
+ * or parsed is left out, and so is a citation of a section not in
+ * `sections` (the lore sections a draft may cite now), since a joke the
+ * pundit removed shouldn't be offered again.
  */
 export async function recentLore(
   dir: string,
   week: number,
+  sections: readonly string[],
 ): Promise<LoreCitation[]> {
   const weeks = await recentPublished(dir, week, 3);
   return weeks.flatMap(({ week, ranking }) =>
@@ -568,7 +571,9 @@ export async function recentLore(
     ].flatMap((text) =>
       loreCitations(text).flatMap(({ section, words }) =>
         // A week note was for its own week only.
-        section === WEEK_SECTION ? [] : [{ week, section, words }],
+        section === WEEK_SECTION || !sections.includes(section)
+          ? []
+          : [{ week, section, words }],
       ),
     ),
   );

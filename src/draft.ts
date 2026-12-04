@@ -222,7 +222,7 @@ export async function draft(
       sent.lore,
       stakesSent,
       await lastBlurbs(dir, week),
-      await recentLore(dir, week),
+      await recentLore(dir, week, names.sections.lore),
     );
     const config =
       (await readConfig(deps)) ?? configSchema.parse({ format: CONFIG_FORMAT });

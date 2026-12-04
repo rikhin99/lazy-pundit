@@ -382,7 +382,7 @@ export async function checkedContext(
     sent.lore,
     stakes,
     await lastBlurbs(checked.dir, week),
-    await recentLore(checked.dir, week),
+    await recentLore(checked.dir, week, names.sections.lore),
   );
   return {
     ctx,
