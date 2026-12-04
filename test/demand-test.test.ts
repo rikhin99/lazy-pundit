@@ -1,12 +1,13 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { draft, handIn, publish, stats } from "../src/index.ts";
+import { draft, publish, stats } from "../src/index.ts";
 import { scriptedLlm } from "./support/llm.ts";
 import {
   atWeek,
   fearTheTurtle,
   fixedClock,
+  handInBlurb,
   llmProsePath,
   plainReply,
   published,
@@ -105,9 +106,7 @@ describe("stats: a week an assistant wrote", () => {
       ws.deps.env.anthropicApiKey = KEY;
     }
     const { path } = await draft(ws.dir, ws.deps);
-    const reply = join(ws.dir, "reply.md");
-    await writeFile(reply, `## {team=${FIRST_TEAM}}\nMine, all mine.\n`);
-    await handIn(ws.dir, reply);
+    await handInBlurb(ws.dir, FIRST_TEAM, "Mine, all mine.");
     return { ...ws, path };
   }
 

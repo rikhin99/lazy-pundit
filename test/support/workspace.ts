@@ -12,6 +12,7 @@ import {
   draft,
   fetchSleeperSnapshot,
   fileTransport,
+  handIn,
   type League,
   normalizeSleeper,
   type Problem,
@@ -580,6 +581,16 @@ export async function plainReply({
 /** The LLM prose file beside the draft at `path`. */
 export function llmProsePath(path: string): string {
   return path.replace(/\.md$/, ".llm.md");
+}
+
+/**
+ * Hands in one team's blurb, `text`, for the latest draft in `dir`, from a
+ * `reply.md` in the workspace.
+ */
+export async function handInBlurb(dir: string, team: string, text: string) {
+  const file = join(dir, "reply.md");
+  await writeFile(file, `## {team=${team}}\n${text}\n`);
+  return handIn(dir, file);
 }
 
 /** The draft at `path` and its LLM prose file, as text (the prose file absent as null). */

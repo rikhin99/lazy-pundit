@@ -16,6 +16,7 @@ import {
   FEAR_THE_TURTLE_ID,
   fearTheTurtle,
   fixedClock,
+  handInBlurb,
   highScore,
   llmProsePath,
   newerSnapshot,
@@ -113,9 +114,7 @@ describe("status", () => {
   test("a no-key draft with one section handed in shows assistant, its stat lines not making it mixed", async () => {
     const { dir, deps } = await listed(8);
     await draft(dir, deps);
-    const file = join(dir, "reply.md");
-    await writeFile(file, `## {team=${HUSTLE}}\nMine, all mine.\n`);
-    await handIn(dir, file);
+    await handInBlurb(dir, HUSTLE, "Mine, all mine.");
 
     const { draft: shown } = await status(dir, deps);
 
@@ -127,9 +126,7 @@ describe("status", () => {
     deps.llm = scriptedLlm(await plainReply());
     deps.env.anthropicApiKey = KEY;
     await draft(dir, deps);
-    const file = join(dir, "reply.md");
-    await writeFile(file, `## {team=${HUSTLE}}\nMine, all mine.\n`);
-    await handIn(dir, file);
+    await handInBlurb(dir, HUSTLE, "Mine, all mine.");
 
     const { draft: shown } = await status(dir, deps);
 
