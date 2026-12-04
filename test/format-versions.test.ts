@@ -28,6 +28,9 @@ import { workspaceSchema } from "../src/workspace.ts";
  * only widens what a file accepts, so every released file stays valid (as
  * `platform: espn` did in #63 part b), may replace the hash with a dated note
  * beside it; any other change bumps the version.
+ * A heading that a pundit-written body now reserves (`week` in #165,
+ * `Off limits` in #187) is no schema change and gets no bump; the CHANGELOG
+ * tells pundits what an existing such heading now does.
  * Keep these schemas convertible to JSON Schema: no `.transform()`. Parse a
  * value in a helper and check it with `.refine()`, as persona.ts's length does.
  */

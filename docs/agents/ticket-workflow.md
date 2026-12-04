@@ -47,7 +47,7 @@ A pasted `/implement` arrives as text, and the skill can't be loaded with the Sk
 
 A hand run of a plugin skill asks the maintainer each go-ahead the skill waits for with `AskUserQuestion`, rather than answering it yourself, and the commit message gives their answers: in #185 this kept the brief's "removes them on a yes" honest for two questions' cost.
 
-Tell the spec subagent to read `docs/agents/workflow/spec-brief.md` and follow it: how to run the built library in scratch scripts, offline, one line per check. For a criterion that output stays as HEAD's, save HEAD's output to the scratchpad before the first edit and give the spec review those paths to diff against.
+Tell the spec subagent to read `docs/agents/workflow/spec-brief.md` and follow it: how to run the built library in scratch scripts, offline, one line per check. For a criterion that output stays as HEAD's, save HEAD's output to the scratchpad before the first edit and give the spec review those paths to diff against. Copy the scratch test that made it to the scratchpad too, and give the spec review its path, so it reruns it in `test/` rather than rewriting it: in #187 the spec review rebuilt it from a description, most of its 70k.
 
 Give the standards subagent each acceptance criterion that allows an exception to a rule here, quoted: in #176 the brief let a hand-run command in the commit message stand in for a test, and the standards review, which doesn't see the brief, reported it as a hard violation.
 
