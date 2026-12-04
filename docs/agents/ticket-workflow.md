@@ -45,6 +45,8 @@ Before the first test, read the case file in `docs/agents/workflow/` for each ca
 
 A pasted `/implement` arrives as text, and the skill can't be loaded with the Skill tool, so read `~/.claude/plugins/cache/mattpocock/mattpocock-skills/*/skills/engineering/implement/SKILL.md` directly.
 
+A hand run of a plugin skill asks the maintainer each go-ahead the skill waits for with `AskUserQuestion`, rather than answering it yourself, and the commit message gives their answers: in #185 this kept the brief's "removes them on a yes" honest for two questions' cost.
+
 Tell the spec subagent to read `docs/agents/workflow/spec-brief.md` and follow it: how to run the built library in scratch scripts, offline, one line per check. For a criterion that output stays as HEAD's, save HEAD's output to the scratchpad before the first edit and give the spec review those paths to diff against.
 
 Give the standards subagent each acceptance criterion that allows an exception to a rule here, quoted: in #176 the brief let a hand-run command in the commit message stand in for a test, and the standards review, which doesn't see the brief, reported it as a hard violation.
