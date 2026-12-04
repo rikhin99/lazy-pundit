@@ -33,6 +33,11 @@ export interface LoreSection {
 export interface Lore {
   type?: LeagueType;
   sections: LoreSection[];
+  /**
+   * Each off-limits topic: a line under `## Off limits`, which is no lore
+   * section, without its bullet.
+   */
+  offLimits: string[];
   /** The lines with a `{local}` on them. */
   localLines: number[];
   /** Personal data it seems to hold, and text no section holds. */
@@ -45,6 +50,16 @@ export interface Lore {
 
 /** The section a week note's lore is cited by, `{lore=week}`, which `lore.md` can't use. */
 export const WEEK_SECTION = "week";
+
+/**
+ * The name of the heading whose lines are off-limits topics, however it's
+ * written (`Off limits`, `OFF-LIMITS`). It's read in place of a section. A
+ * `lore.md` that had one as a lore section now has it read as topics, a
+ * change of meaning with no `FORMAT` bump: the file's shape is unchanged, a
+ * bump would refuse every older `lore.md`, and such a heading meant this
+ * anyway (as `week` became reserved without one); the CHANGELOG says so.
+ */
+const OFF_LIMITS = "off-limits";
 
 /**
  * What naming a league's teams needs of it: its platform and each team's name
@@ -71,7 +86,13 @@ export async function loadLore(ws: Workspace): Promise<Lore> {
     text = await readFile(join(ws.dir, "lore.md"), "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    return { sections: [], localLines: [], warnings: [], missing: true };
+    return {
+      sections: [],
+      offLimits: [],
+      localLines: [],
+      warnings: [],
+      missing: true,
+    };
   }
   return parseLore(text);
 }
@@ -92,15 +113,20 @@ export function parseLore(text: string): Lore {
     throw new WorkspaceFileError(`lore.md: ${z.prettifyError(parsed.error)}`);
   }
   const { lines, localLines } = loreBody("lore.md", body, bodyLine);
-  const lore: Lore = { sections: [], localLines, warnings: [] };
+  const lore: Lore = { sections: [], offLimits: [], localLines, warnings: [] };
   const personal = personalDataWarning("lore.md", lines);
   if (personal) lore.warnings.push(personal);
   let section: LoreSection | undefined;
+  let offLimits: LoreSection | undefined;
   for (const { text: line, at } of lines) {
     const heading = HEADING.exec(line)?.[1];
     if (heading !== undefined) {
-      section = newSection(heading, at, lore.sections);
-      lore.sections.push(section);
+      section = newSection(heading, at, [
+        ...lore.sections,
+        ...(offLimits ? [offLimits] : []),
+      ]);
+      if (section.name === OFF_LIMITS) offLimits = section;
+      else lore.sections.push(section);
       continue;
     }
     if (/^(?:[-*_]{3,}|#\s.*)$/.test(line)) continue; // A rule or a title.
@@ -118,6 +144,7 @@ export function parseLore(text: string): Lore {
       );
     }
   }
+  lore.offLimits = offLimits?.entries ?? [];
   return lore;
 }
 
@@ -398,6 +425,8 @@ export interface SentLoreSection {
 export interface SentLore {
   type?: LeagueType;
   sections: SentLoreSection[];
+  /** Each off-limits topic, which every prose prompt states as a rule. */
+  offLimits: string[];
 }
 
 /**
@@ -430,7 +459,11 @@ export function sentLore(
     sections.push({ name, teams, nicknames, entries });
   }
   return {
-    lore: { ...(lore.type && { type: lore.type }), sections },
+    lore: {
+      ...(lore.type && { type: lore.type }),
+      sections,
+      offLimits: lore.offLimits,
+    },
     warnings,
   };
 }

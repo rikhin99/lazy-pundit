@@ -78,6 +78,11 @@ export function revisionPrompt(
     req.text || "(nothing yet)",
     "",
     "## The pundit's instruction",
+    ...(ctx.lore.offLimits.length > 0
+      ? [
+          "An instruction that asks for an off-limits topic is declined: reply with {declined}, naming the topic.",
+        ]
+      : []),
     req.instruction,
   ].join("\n");
 }

@@ -468,6 +468,26 @@ describe("a lore section removed after it was cited", () => {
     );
   });
 
+  test("an Off limits heading's citations leave it, though the heading stays, since it's no lore section", async () => {
+    const { dir, deps, llm } = await publishedWeeks({
+      7: { hustle: "[their breakup]{lore=off-limits}" },
+      8: { intro: "[the 2019 trade veto]{lore=league}" },
+    });
+    await writeLore(dir, `${LORE}\n## Off limits\n- relationships\n`);
+
+    await draft(dir, deps);
+
+    expect(recentLore((llm.requests[0] as LlmRequest).prompt)).toBe(
+      [
+        "## Recent lore",
+        FIRST_DRAFT_LINE,
+        `- w8 {lore=league}: "the 2019 trade veto"`,
+        "",
+        "",
+      ].join("\n"),
+    );
+  });
+
   test("with no lore.md, the prompt has no block", async () => {
     const { dir, deps, llm } = await goneAndLeague();
     await rm(join(dir, "lore.md"));

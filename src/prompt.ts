@@ -142,14 +142,15 @@ export function teamBlocks(
  * What every prompt opens with, through the league-wide items: the league
  * and week, the in-progress and corrections parts when they apply, the
  * persona with `bestLine`'s sentence (as `personaInstructions` takes it),
- * the lore, the recent lore with `reuse` (when a joke may come back) and the
- * stakes. Each line is followed by a blank one.
+ * the off-limits topics, the lore, the recent lore with `reuse` (when a joke
+ * may come back) and the stakes. Each line is followed by a blank one.
  */
 export function promptHead(
   ctx: DraftContext,
   bestLine: (what: string, unit: string) => string,
   reuse: string,
 ): string[] {
+  const offLimits = offLimitsBlock(ctx);
   const lore = loreBlock(ctx);
   const recent = recentLoreBlock(ctx, reuse);
   const stakes = stakesBlock(ctx);
@@ -163,6 +164,7 @@ export function promptHead(
     "## Persona",
     personaInstructions(ctx.persona, bestLine),
     "",
+    ...(offLimits ? [offLimits, ""] : []),
     ...(lore ? [lore, ""] : []),
     ...(recent ? [recent, ""] : []),
     ...(stakes ? [stakes, ""] : []),
@@ -266,6 +268,20 @@ export function stakesBlock(ctx: DraftContext): string {
           ),
         ]
       : []),
+  ].join("\n");
+}
+
+/**
+ * The off-limits topics as a rule, apart from the lore so the LLM reads them
+ * as no context to cite, or nothing when there are none.
+ */
+export function offLimitsBlock(ctx: DraftContext): string {
+  // A topic's own full stop would double the sentence's.
+  const topics = ctx.lore.offLimits.map((t) => t.replace(/\.+$/, ""));
+  if (topics.length === 0) return "";
+  return [
+    "## Off-limits topics",
+    `Never bring up these topics, in any form, even as a joke or a callback: ${topics.join("; ")}.`,
   ].join("\n");
 }
 

@@ -96,7 +96,12 @@ test("an accepted or skipped method still writes a settings file that reads as t
 test("the lore, stakes and persona placeholders load as nothing written yet", async () => {
   const { ws } = await setUp();
   const lore = await loadLore(ws);
-  expect(lore).toEqual({ sections: [], localLines: [], warnings: [] });
+  expect(lore).toEqual({
+    sections: [],
+    offLimits: [],
+    localLines: [],
+    warnings: [],
+  });
   expect(() => refuseLocal(lore)).not.toThrow();
   expect(await familyLeague(ws)).toBe(false);
   expect(await readFile(personaPath(ws), "utf8")).toMatch(/preset: broadcast/);

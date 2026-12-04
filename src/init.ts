@@ -434,6 +434,7 @@ export function nicknamesProblem(
       nicknames: t.nicknames,
       entries: [],
     })),
+    offLimits: [],
     localLines: [],
     warnings: [],
   };

@@ -420,6 +420,16 @@ describe("the file's shape", () => {
       /running-jokes.*lines 4 and 6/,
     ],
     ["a heading with no name", "## !!!\n", /line 4/],
+    [
+      "two Off limits sections, however each is written",
+      "## Off limits\n- a\n\n## OFF-LIMITS\n",
+      /off-limits.*lines 4 and 7/,
+    ],
+    [
+      "nicknames under Off limits",
+      "## Off limits\nnicknames: A\n",
+      /line 5.*manager or team section/,
+    ],
   ])("%s is a load error", async (_case, lore, message) => {
     const ws = await fearTheTurtle(8);
     await writeLore(ws.dir, lore);
@@ -485,6 +495,16 @@ describe("{lore=…} tags cite sections that exist", () => {
       "[Bo hates kickers]{lore=manager:bo}, [the trade]{lore=running-jokes} and [a bet]{lore=manager:nobody}.",
     );
     expect(await claimProblems(dir)).toEqual([["a bet", "unknown-id"]]);
+  });
+
+  test("Off limits is no section a tag can cite", async () => {
+    const { dir, gusSays } = await draftedWithLore(
+      "## Running jokes\n- The trade\n\n## Off limits\n- relationships\n",
+    );
+    await gusSays(
+      "[the trade]{lore=running-jokes} and [their breakup]{lore=off-limits}.",
+    );
+    expect(await claimProblems(dir)).toEqual([["their breakup", "unknown-id"]]);
   });
 
   test("the LLM gate accepts a section lore has and rejects one it hasn't", async () => {
@@ -762,6 +782,13 @@ describe("the personal-data warning", () => {
     "Paid $1,000,000 in fake money.",
   ])("lets this be: %s", async (line) => {
     expect(await warned(line)).not.toContain("line 6");
+  });
+
+  test("names an Off limits topic's line too", async () => {
+    const ws = await fearTheTurtle(8);
+    await writeLore(ws.dir, "## Off limits\n- Bo's birthday, March 3\n");
+    const { warnings } = await draft(ws.dir, ws.deps);
+    expect(warnings.join("\n")).toContain("line 5 (date of birth)");
   });
 
   test("the warning reaches the pundit before the LLM is called", async () => {
