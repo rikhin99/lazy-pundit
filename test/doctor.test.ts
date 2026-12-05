@@ -5,11 +5,14 @@ import { expect, test } from "vitest";
 import {
   type DoctorCheck,
   doctor,
+  noChrome,
   packageVersion,
   saveCredentials,
+  systemChrome,
   type Transport,
   type TransportRequest,
 } from "../src/index.ts";
+import { fakeChrome } from "./support/chrome.ts";
 import {
   HOT_TAKERY_ID,
   HOT_TAKERY_LEAGUE_URL,
@@ -54,6 +57,7 @@ async function setUp() {
   );
   await saveCredentials(deps, { anthropicApiKey: "sk-ant-stored" });
   deps.transport = anthropicAnswers(200);
+  deps.chrome = fakeChrome();
   return { deps, dir };
 }
 
@@ -75,8 +79,10 @@ test("a healthy setup passes every check", async () => {
     "ESPN cookie": "ok",
     "workspace fear-the-turtle": "ok",
     clipboard: "ok",
+    Chrome: "ok",
   });
   expect(checks.filter((c) => c.fix)).toEqual([]);
+  expect(find(checks, "Chrome")?.message).toBe("/opt/fake/chrome");
 });
 
 function find(checks: DoctorCheck[], subject: string) {
@@ -201,6 +207,41 @@ test("an espn_s2 cookie saved more than 11 months ago is a warning to renew it",
     message:
       "The espn_s2 cookie was saved 2024-11-20, over 11 months ago, and may stop working soon.",
     fix: "Copy a fresh espn_s2 from your browser, then run: lazy-pundit setup espn",
+  });
+});
+
+test("no Chrome is a note, not a failure: publish makes no style images", async () => {
+  const { deps } = await setUp();
+  deps.chrome = noChrome;
+
+  const { checks, ok } = await doctor(deps);
+
+  expect(ok).toBe(true);
+  expect(find(checks, "Chrome")).toEqual({
+    subject: "Chrome",
+    status: "note",
+    message: "No Chrome found, so publish makes no style images.",
+    fix: "Install Google Chrome or Chromium, or set CHROME to its binary. Until then, open each style page in a browser and screenshot it.",
+  });
+});
+
+test("CHROME naming nothing to run is a note that says so, not to install Chrome", async () => {
+  const { deps } = await setUp();
+  deps.chrome = systemChrome({
+    home: deps.homeDir,
+    tmp: deps.homeDir,
+    binary: "/nowhere/chrome",
+  });
+
+  const { checks, ok } = await doctor(deps);
+
+  expect(ok).toBe(true);
+  expect(find(checks, "Chrome")).toEqual({
+    subject: "Chrome",
+    status: "note",
+    message:
+      "CHROME names /nowhere/chrome, where there's no program to run, so publish makes no style images.",
+    fix: "Set CHROME to Chrome's binary, or unset it to look in the usual places. Until then, open each style page in a browser and screenshot it.",
   });
 });
 

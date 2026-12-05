@@ -411,7 +411,7 @@ The ranking exactly as the pundit published it for a ranking week, kept beside t
 Where a ranking week's draft stands against its frozen copy: "published" when the draft is word for word what was frozen, "published, outputs missing" when it is but a published output isn't there (a write failed after the freeze), "changed since publishing" when it was edited after, and "not published" when the week has no frozen copy.
 
 **Published output**:
-A file publishing writes from the frozen copy for the league to see: the plain text `week-NN.txt` and a style page for each publish style.
+A file publishing writes from the frozen copy for the league to see: the plain text `week-NN.txt` and a style page for each publish style. A style image isn't one.
 
 **Status line**:
 The one line `status` prints of where a league stands: its league slug, platform, last scored week in the snapshots on disk, the latest draft's week, prose source, hard and soft problem counts, publish state, and whether a newer snapshot on disk has data changes against the draft's. It reads the league workspace alone and never fetches.
@@ -594,7 +594,10 @@ The publish style laid out as a newspaper front page: a masthead, the week intro
 The publish style laid out as a sports-show graphic: "The week" strip, award chips and slanted rows with big place numbers. It shares only its name with the Broadcast preset; a persona never changes a style page.
 
 **Style page**:
-The page one publish style writes for a published week, opened in a browser and screenshotted. Publishing again writes it again from the new edition.
+The page one publish style writes for a published week, rendered to its style image, or opened in a browser and screenshotted where there's no Chrome. Publishing again writes it again from the new edition.
+
+**Style image**:
+The phone-width PNG of a style page, `week-NN.<style>.png` beside it, which publishing makes with Chrome for the league chat: the whole page, laid out 390px wide at 2x. Each publish makes it again, removing the last one first, so a page Chrome fails on, or a machine with no Chrome, never leaves an older edition's to post. It isn't a published output, so a missing one never makes a week published, outputs missing.
 
 **Correction note**:
 The style pages' place for the week intro's stat-correction lines, kept apart from the intro so a correction never becomes the headline.

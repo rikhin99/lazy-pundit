@@ -55,6 +55,8 @@ export type PublishedLeague = Pick<
   | "written"
   | "keptEdition"
   | "problems"
+  | "images"
+  | "imageNotes"
 >;
 
 export interface PublishAllOptions {
@@ -81,6 +83,8 @@ export interface PublishAllResult {
   answer: "yes" | "no" | "no one to ask" | "nothing to publish";
   /** Each selected league's publish, done or failed; none unless answered yes. */
   published: LeagueOutcome<PublishedLeague>[];
+  /** The no-Chrome note, once for the run, when a publish found no Chrome. */
+  chromeNote?: string;
 }
 
 /**
@@ -123,12 +127,14 @@ export async function publishAll(
   if (answer !== "yes") return { leagues, answer, published: [] };
 
   const published: LeagueOutcome<PublishedLeague>[] = [];
+  let chromeNote: string | undefined;
   for (const { league, prepared } of selected) {
     const outcome = await isolated(league, async () => {
       const result = await writePublished(prepared, deps, {
         showPath: opts.showPath ?? ((path) => path),
         copy: false,
       });
+      chromeNote ??= result.chromeNote;
       const { week, publishedPath, textPath, stylePaths, written, problems } =
         result;
       return {
@@ -141,12 +147,14 @@ export async function publishAll(
           keptEdition: result.keptEdition,
         }),
         problems,
+        images: result.images,
+        imageNotes: result.imageNotes,
       };
     });
     published.push(outcome);
     opts.onPublished?.(outcome);
   }
-  return { leagues, answer, published };
+  return { leagues, answer, published, ...(chromeNote && { chromeNote }) };
 }
 
 /** How the one question about the selected leagues goes, or why it isn't asked. */

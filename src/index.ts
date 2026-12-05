@@ -28,6 +28,12 @@ export {
   type RetryPrompt,
 } from "./assistant.ts";
 export { type CheckResult, check, type Problem } from "./check.ts";
+export {
+  type Capture,
+  type Chrome,
+  noChrome,
+  systemChrome,
+} from "./chrome.ts";
 export { type Clipboard, systemClipboard } from "./clipboard.ts";
 export { type Clock, systemClock } from "./clock.ts";
 export {

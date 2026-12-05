@@ -64,4 +64,10 @@ A held league (`held: fix it or publish it alone`) is never published by `--all`
 
 If `publish --all` names a league whose published files are missing and says to run `lazy-pundit publish` in its workspace, run `lazy-pundit publish --league <slug>`.
 
-Then tell the operator where each published week is: `week-NN.txt` to paste into the league chat (one league alone is also copied to the clipboard), and the style pages `week-NN.tabloid.html` and `week-NN.broadcast.html` to screenshot.
+Then, for each league published, list its three options to post, each with its full path (the folder `publish` printed it in, joined to the path it listed):
+
+- Plain text: `week-NN.txt`, to paste into the league chat (one league alone is also copied to the clipboard).
+- Tabloid: `week-NN.tabloid.png`, a newspaper front page.
+- Broadcast: `week-NN.broadcast.png`, a sports-show graphic.
+
+Take each image's path from the lines `publish` printed. A style image it didn't list wasn't made: `publish` said why (no Chrome found, once for the run, or Chrome failing on that page). Offer that style's page, `week-NN.tabloid.html` or `week-NN.broadcast.html`, in its place, to open in a browser and screenshot. Ask which one the operator will post, and name that file's full path. Record nothing about the pick.

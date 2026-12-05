@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { ANTHROPIC_API, anthropicLlm, type Llm } from "./anthropic.ts";
+import { type Chrome, systemChrome } from "./chrome.ts";
 import { type Clipboard, noClipboard, systemClipboard } from "./clipboard.ts";
 import { type Clock, systemClock } from "./clock.ts";
 import { ESPN_API } from "./espn/api.ts";
@@ -19,6 +20,8 @@ export interface Deps {
   llm: Llm;
   clock: Clock;
   clipboard: Clipboard;
+  /** Chrome, which `publish` renders each style page's style image with. */
+  chrome: Chrome;
   /** The operator's cache folder for large platform files. */
   cacheDir: string;
   /** The operator's config folder: `config.yaml`, `credentials.yaml`, `spend.yaml`. */
@@ -122,6 +125,8 @@ function withoutAnthropic(replay: Transport): Transport {
  *                          none, gets a 401, as from a private league
  *   CLAUDE_CONFIG_DIR      Claude Code's folder, else ~/.claude, where doctor
  *                          reads which lazy-pundit plugin is installed
+ *   CHROME                 Chrome's binary, else the usual places, for the
+ *                          style images publish writes
  */
 export function systemDeps(): Deps {
   const env = process.env;
@@ -146,6 +151,11 @@ export function systemDeps(): Deps {
         : systemClock,
     clipboard:
       env.LAZY_PUNDIT_CLIPBOARD === "off" ? noClipboard : systemClipboard,
+    chrome: systemChrome({
+      home,
+      tmp: tmpdir(),
+      ...(env.CHROME ? { binary: env.CHROME } : {}),
+    }),
     cacheDir: join(env.XDG_CACHE_HOME || join(home, ".cache"), "lazy-pundit"),
     configDir: join(
       env.XDG_CONFIG_HOME || join(home, ".config"),

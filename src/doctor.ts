@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { checkAnthropicKey } from "./anthropic.ts";
+import { noChromeFound } from "./chrome.ts";
 import {
   type Config,
   type Credentials,
@@ -79,6 +80,7 @@ export async function doctor(deps: Deps): Promise<DoctorResult> {
   checks.push(await espnCheck(deps, credentials, config));
   if (config) checks.push(...(await workspaceChecks(deps, config)));
   checks.push(await clipboardCheck(deps));
+  checks.push(await chromeCheck(deps));
   const plugin = await pluginCheck(deps);
   if (plugin) checks.push(plugin);
 
@@ -321,6 +323,19 @@ async function workspaceChecks(
   }
   if (gone.length > 0) await dropWorkspaces(deps, gone);
   return checks;
+}
+
+/** Chrome, for the style images: none is only a note, as publish still publishes. */
+async function chromeCheck(deps: Deps): Promise<DoctorCheck> {
+  const binary = await deps.chrome.find();
+  if (binary) return { subject: "Chrome", status: "ok", message: binary };
+  const { why, fix } = noChromeFound(deps.chrome);
+  return {
+    subject: "Chrome",
+    status: "note",
+    message: `${why}, so publish makes no style images.`,
+    fix: `${fix}. Until then, open each style page in a browser and screenshot it.`,
+  };
 }
 
 async function clipboardCheck(deps: Deps): Promise<DoctorCheck> {

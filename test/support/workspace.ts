@@ -14,6 +14,7 @@ import {
   fileTransport,
   handIn,
   type League,
+  noChrome,
   normalizeSleeper,
   type Problem,
   PublishWriteError,
@@ -359,7 +360,7 @@ export async function newerSnapshot(
 /**
  * Deps for one operator on a fresh machine: temp config, cache and workspaces
  * folders, no environment overrides, Node 24, a fixed clock, a recording
- * clipboard, a transport that answers 404 to everything and an LLM that
+ * clipboard, no Chrome, a transport that answers 404 to everything and an LLM that
  * fails the test if called.
  */
 export async function operator(): Promise<Deps> {
@@ -371,6 +372,7 @@ export async function operator(): Promise<Deps> {
     llm: noLlm,
     clock: fixedClock("2025-10-28T15:00:00.000Z"),
     clipboard: recordingClipboard(),
+    chrome: noChrome,
     cacheDir: join(home, ".cache", "lazy-pundit"),
     configDir: join(home, ".config", "lazy-pundit"),
     workspacesDir: join(home, "lazy-pundit"),

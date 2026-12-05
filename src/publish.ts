@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { readFile, rm, stat } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -7,6 +7,7 @@ import {
   isBlurbProblem,
   type Problem,
 } from "./check.ts";
+import { noChromeFound } from "./chrome.ts";
 import type { Deps } from "./deps.ts";
 import { list } from "./evidence-pack.ts";
 import {
@@ -86,6 +87,15 @@ export type PublishResult =
        * published outputs were written.
        */
       keptEdition?: number;
+      /**
+       * Each style image written, `week-NN.<style>.png` beside its page: not
+       * published outputs, so one missing never changes the publish state.
+       */
+      images: string[];
+      /** For each style page whose image Chrome failed on, why and what to do. */
+      imageNotes: string[];
+      /** When style pages were written but no Chrome was found: no images. */
+      chromeNote?: string;
       /** The plain text, as written and copied. */
       text: string;
       /** Whether the text reached a clipboard. */
@@ -396,6 +406,13 @@ export async function writePublished(
     }
   }
   const copied = copy && (await deps.clipboard.write(text));
+  // The last edition's style image of each page about to be written goes
+  // first, so a page that can't be written, a page Chrome fails on or a
+  // machine without Chrome never leaves an older edition's image to post. One
+  // that can't be removed (a folder in the way) fails its write later instead.
+  for (const [, file] of pages) {
+    await rm(styleImageOf(join(dir, file)), { force: true }).catch(() => {});
+  }
   // The text is in hand by now, so a page that can't be written doesn't
   // cost it.
   const written: { style: string; path: string }[] = [];
@@ -424,6 +441,7 @@ export async function writePublished(
     }
     written.push({ style, path });
   }
+  const images = await writeStyleImages(written, deps, shown);
 
   return {
     published: true,
@@ -433,12 +451,62 @@ export async function writePublished(
     stylePaths: allPages.map(([, file]) => join(dir, file)),
     written: [...(writesText ? [textPath] : []), ...written.map((w) => w.path)],
     ...(kept && { keptEdition: edition }),
+    ...images,
     text,
     copied,
     problems,
     warnings,
     ...(preseasonNote && { preseasonNote }),
   };
+}
+
+/** A style page's style image: `week-NN.<style>.png` beside it. */
+function styleImageOf(page: string): string {
+  return page.replace(/\.html$/, ".png");
+}
+
+/**
+ * Writes each written style page's style image beside it, in one Chrome run.
+ * A failure here is only a note: the week is published by now.
+ */
+async function writeStyleImages(
+  pages: { style: string; path: string }[],
+  deps: Deps,
+  shown: (path: string) => string,
+): Promise<{ images: string[]; imageNotes: string[]; chromeNote?: string }> {
+  if (pages.length === 0) return { images: [], imageNotes: [] };
+  if (!(await deps.chrome.find())) {
+    const { why, fix } = noChromeFound(deps.chrome);
+    return {
+      images: [],
+      imageNotes: [],
+      chromeNote: `${why}, so no style images were made. ${fix}; until then, open each style page in a browser and screenshot it.`,
+    };
+  }
+  const captures = await deps.chrome
+    .capture(pages.map((p) => p.path))
+    .catch((err: Error) => pages.map(() => ({ why: err.message })));
+  const images: string[] = [];
+  const imageNotes: string[] = [];
+  for (const [i, { style, path }] of pages.entries()) {
+    const capture = captures[i] ?? { why: "Chrome gave no image" };
+    let why: string;
+    if ("png" in capture) {
+      try {
+        await writeOutput(styleImageOf(path), capture.png);
+        images.push(styleImageOf(path));
+        continue;
+      } catch (cause) {
+        why = `couldn't write ${shown(styleImageOf(path))}: ${unwritable(cause).why}`;
+      }
+    } else {
+      why = capture.why;
+    }
+    imageNotes.push(
+      `Couldn't make the ${style} page's style image: ${why}. Open ${shown(path)} in a browser and screenshot it.`,
+    );
+  }
+  return { images, imageNotes };
 }
 
 /**

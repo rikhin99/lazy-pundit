@@ -94,3 +94,11 @@ test("a LAZY_PUNDIT_NOW that isn't a time is refused by name", () => {
     "LAZY_PUNDIT_NOW is last tuesday, not an ISO time.",
   );
 });
+
+test("CHROME names the Chrome publish runs: found when it's an executable there, else none", async () => {
+  vi.stubEnv("CHROME", process.execPath);
+  expect(await systemDeps().chrome.find()).toBe(process.execPath);
+
+  vi.stubEnv("CHROME", "/nowhere/chrome");
+  expect(await systemDeps().chrome.find()).toBeUndefined();
+});

@@ -66,12 +66,13 @@ lazy-pundit table     # the Stats table: each team in the draft's order, its sta
 lazy-pundit check     # list the draft's problems and tag the claims it can check
 lazy-pundit preview   # serve a page showing what you'd share if you published now; it follows each save
 lazy-pundit publish   # freeze week-NN.published.md, write week-NN.txt and copy it to the clipboard,
-                      # and write the style pages week-NN.tabloid.html and week-NN.broadcast.html
+                      # write the style pages week-NN.tabloid.html and week-NN.broadcast.html,
+                      # and a phone-width image of each, week-NN.tabloid.png and week-NN.broadcast.png
 ```
 
-Then paste into your league chat. If there's no clipboard, `publish` says so: open `week-NN.txt` and copy it from there. To share a picture instead, open a style page in a browser and screenshot it. `week-NN.tabloid.html` is a newspaper front page: the intro as a headline, with the week's awards and a quote from each blurb. `week-NN.broadcast.html` is a sports-show graphic: "The week" strip, the awards as chips, and a row for each team with its place in big numbers.
+Then paste into your league chat. If there's no clipboard, `publish` says so: open `week-NN.txt` and copy it from there. To share a picture instead, post a style image: `week-NN.tabloid.png` or `week-NN.broadcast.png`, each style page laid out at a phone's width (390px, rendered at 2x for a sharp image in a group chat) and whole, top to bottom. `publish` makes them with Google Chrome or Chromium, in one headless run, and finds it in the usual places on macOS and Linux, or where `CHROME` names. With no Chrome it still publishes, and says once that no images were made: open a style page in a browser and screenshot it instead. If Chrome fails on a page, it names the page and publishing stands. Each republish makes them again, and an image that wasn't made this time is removed, so you never post an older edition's. `doctor` says whether it found Chrome. `week-NN.tabloid.html` is a newspaper front page: the intro as a headline, with the week's awards and a quote from each blurb. `week-NN.broadcast.html` is a sports-show graphic: "The week" strip, the awards as chips, and a row for each team with its place in big numbers.
 
-Running more than one league? `status`, `draft`, `refresh` and `check` take `--all`, which runs them on every league in your `config.yaml`, in its order, from any folder. Each league's output comes under its slug; a league that fails says why on its own line and the rest still run, and a league whose draft already exists is skipped. `publish --all` lists every league first, holds back any with hard problems or a newly relaxed family-league persona ("fix it or publish it alone"), names the leagues it will publish and asks once; without a terminal it needs `--yes`. It leaves the clipboard alone and lists each league's plain-text file and style pages.
+Running more than one league? `status`, `draft`, `refresh` and `check` take `--all`, which runs them on every league in your `config.yaml`, in its order, from any folder. Each league's output comes under its slug; a league that fails says why on its own line and the rest still run, and a league whose draft already exists is skipped. `publish --all` lists every league first, holds back any with hard problems or a newly relaxed family-league persona ("fix it or publish it alone"), names the leagues it will publish and asks once; without a terminal it needs `--yes`. It leaves the clipboard alone and lists each league's plain-text file, style pages and style images; with no Chrome it says so once for the run.
 
 With an Anthropic key, `draft` has the LLM write the intro and blurbs, and writes each call's prompt and reply to `transcripts/<season>/` in the workspace. With no key, past the spend cap, or on any error from Anthropic, it writes stat lines instead (or the LLM's prose so far, if it stopped partway) and says why. `draft` drafts the last scored week. Run while a week's matchups are still being played, it says a week is in progress and drafts the week before; `draft --include-in-progress` adds the in-progress week's stats as evidence, so claims about it are listed as provisional until the week is scored.
 
@@ -119,7 +120,7 @@ A hard problem (✗) would put something false in front of the league: fix it, a
 - `lazy-pundit status` prints one line on where the league stands: the last scored week on disk, the latest draft's week, who wrote its blurbs, its problem counts, whether it's published, and whether newer data on disk changed since the draft. It fetches nothing.
 - `lazy-pundit stats` prints a summary of your published weeks (time to publish, teams moved, how much LLM text you kept) to paste to the builder. Nothing is sent anywhere.
 - `lazy-pundit setup` shows the setup checklist. `lazy-pundit setup <step>` re-runs one step: `espn` (a fresh cookie, for an ESPN league), `handles`, `lore`, `stakes`, `method`, `key`, `cap` or `persona`. `setup lore` rewrites only the league type and the nicknames, and keeps lore's entries and the sections you added.
-- `lazy-pundit doctor` checks Node, your config and credentials, and each workspace.
+- `lazy-pundit doctor` checks Node, your config and credentials, each workspace, the clipboard and Chrome.
 - `lazy-pundit transcripts delete` removes the workspace's LLM transcripts.
 
 ## Using Lazy Pundit from Claude Code
@@ -178,6 +179,7 @@ Environment variables:
 | `LAZY_PUNDIT_ESPN_S2` | used instead of the stored `espn_s2` cookie |
 | `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` | where the config and cache folders go |
 | `LAZY_PUNDIT_CLIPBOARD=off` | publish copies nothing, for scripted runs |
+| `CHROME` | the Chrome or Chromium binary publish makes style images with, instead of the usual places |
 
 ## Development
 

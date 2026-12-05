@@ -179,6 +179,21 @@ async function cli(
   );
 }
 
+/**
+ * `publish`'s note when `cliEnv`'s CHROME names nothing to run, with its temp
+ * home shown as `<home>`, as `homeShown` shows it.
+ */
+const NO_CHROME_NOTE =
+  "CHROME names <home>/no-chrome, where there's no program to run, so no style images were made. Set CHROME to Chrome's binary, or unset it to look in the usual places; until then, open each style page in a browser and screenshot it.";
+
+/** The CLI's output with `cliEnv`'s CHROME's temp home shown as `<home>`. */
+function homeShown(output: string): string {
+  return output.replace(
+    /CHROME names \S+\/no-chrome,/g,
+    "CHROME names <home>/no-chrome,",
+  );
+}
+
 /** The CLI's environment, as `cli` describes it. */
 async function cliEnv(
   home?: string,
@@ -190,6 +205,8 @@ async function cliEnv(
       INHERITED.filter((k) => process.env[k]).map((k) => [k, process.env[k]]),
     ),
     LAZY_PUNDIT_CLIPBOARD: "off",
+    // No Chrome there, so publish makes no style images and says so.
+    CHROME: join(h, "no-chrome"),
     LAZY_PUNDIT_REPLAY: join(FIXTURES, WEEKS["8"] as string),
     HOME: h,
     XDG_CONFIG_HOME: join(h, ".config"),
@@ -890,13 +907,13 @@ test("publish --all --yes publishes the clean league, holds the wrong one, leave
   );
 
   expect({ code, stderr }).toEqual({ code: 1, stderr: "" });
-  expect(stdout).toBe(
+  expect(homeShown(stdout)).toBe(
     `${PUBLISH_ALL_SUMMARY}\n` +
       "Published clean week 8:\n" +
       shown("week-08.txt") +
       shown("week-08.tabloid.html") +
       shown("week-08.broadcast.html") +
-      "Open a style page in a browser to screenshot it for the league chat.\n",
+      `${NO_CHROME_NOTE}\n`,
   );
   expect(frozen(clean)).toBe(true);
   expect(frozen(wrong)).toBe(false);
@@ -952,13 +969,13 @@ test("publish again after the text couldn't be written says the week stays its e
   const { code, stdout } = await cli(dir, ["publish", "--yes"]);
 
   expect(code).toBe(0);
-  expect(stdout.slice(stdout.indexOf("Week 8 stays"))).toBe(
+  expect(homeShown(stdout.slice(stdout.indexOf("Week 8 stays")))).toBe(
     [
       "Week 8 stays edition 1; wrote its missing files:",
       "  pundits/rikhin/2025/week-08.txt",
       "  pundits/rikhin/2025/week-08.tabloid.html",
       "  pundits/rikhin/2025/week-08.broadcast.html",
-      "Open a style page in a browser to screenshot it for the league chat.",
+      NO_CHROME_NOTE,
       "No clipboard found; paste from the .txt file.",
       "",
     ].join("\n"),
@@ -1013,6 +1030,28 @@ test("publish with a hard problem and no answer goes back to editing and fails",
   expect(existsSync(txt)).toBe(false);
 });
 
+test("publish with a Chrome that fails names each style page it couldn't image, and the publish stands", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  await draft(dir, deps);
+  const chrome = join(dir, "broken-chrome");
+  await writeFile(chrome, "#!/bin/sh\necho boom >&2\nexit 3\n", {
+    mode: 0o755,
+  });
+
+  const { code, stdout } = await cli(dir, ["publish", "--yes"], "", undefined, {
+    CHROME: chrome,
+  });
+
+  expect(code).toBe(0);
+  expect(stdout).toContain("Published week 8:\n");
+  for (const style of ["Tabloid", "Broadcast"]) {
+    expect(stdout).toContain(
+      `! Couldn't make the ${style} page's style image: Chrome exited (code 3): boom. Open pundits/rikhin/2025/week-08.${style.toLowerCase()}.html in a browser and screenshot it.\n`,
+    );
+  }
+  expect(stdout).not.toContain("no style images were made");
+});
+
 test("answering p at the prompt publishes anyway", async () => {
   const { dir, txt } = await withWrongClaim();
 
@@ -1022,9 +1061,7 @@ test("answering p at the prompt publishes anyway", async () => {
   expect(stdout).toContain("Published week 8:");
   expect(stdout).toContain("week-08.tabloid.html");
   expect(stdout).toContain("week-08.broadcast.html");
-  expect(stdout).toContain(
-    "Open a style page in a browser to screenshot it for the league chat.",
-  );
+  expect(homeShown(stdout)).toContain(NO_CHROME_NOTE);
   expect(stdout).toContain("No clipboard found; paste from the .txt file.");
   expect(await readFile(txt, "utf8")).toContain("They won by 50 this week.");
 });

@@ -702,10 +702,11 @@ program
       console.log(`Published week ${result.week}:`);
       console.log(`  ${shown(result.publishedPath)}`);
     }
-    for (const path of result.written) console.log(`  ${shown(path)}`);
-    console.log(
-      "Open a style page in a browser to screenshot it for the league chat.",
-    );
+    for (const path of [...result.written, ...result.images]) {
+      console.log(`  ${shown(path)}`);
+    }
+    for (const note of result.imageNotes) console.log(`${MARKS.warn} ${note}`);
+    if (result.chromeNote) console.log(result.chromeNote);
     console.log(
       result.copied
         ? "Copied the text to the clipboard."
@@ -763,13 +764,16 @@ async function publishEveryLeague(yes: boolean): Promise<void> {
         console.error(`${MARKS.fail} ${outcome.slug}: ${outcome.reason}`);
         return;
       }
-      const { week, written, keptEdition } = outcome.result;
+      const { week, written, keptEdition, images, imageNotes } = outcome.result;
       console.log(
         keptEdition !== undefined
           ? `Wrote ${outcome.slug} week ${week}'s missing files, keeping edition ${keptEdition}:`
           : `Published ${outcome.slug} week ${week}:`,
       );
-      for (const path of written) console.log(`  ${shown(path)}`);
+      for (const path of [...written, ...images]) {
+        console.log(`  ${shown(path)}`);
+      }
+      for (const note of imageNotes) console.log(`  ${MARKS.warn} ${note}`);
     },
     showPath: shown,
   });
@@ -780,11 +784,7 @@ async function publishEveryLeague(yes: boolean): Promise<void> {
   } else if (result.answer === "no") {
     console.log("Nothing was published.");
   }
-  if (result.published.some((o) => o.outcome === "done")) {
-    console.log(
-      "Open a style page in a browser to screenshot it for the league chat.",
-    );
-  }
+  if (result.chromeNote) console.log(result.chromeNote);
   const held = result.leagues.some((l) => l.outcome === "held");
   const unanswered =
     result.answer === "no" || result.answer === "no one to ask";

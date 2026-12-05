@@ -29,9 +29,12 @@ export async function writeGitignore(
 }
 
 /**
- * Writes a league-facing output (the plain text, style pages). These are
- * pasted or screenshotted as they are, so they carry no format version.
+ * Writes a league-facing output (the plain text, style pages, style images).
+ * These are pasted or posted as they are, so they carry no format version.
  */
-export async function writeOutput(path: string, text: string): Promise<void> {
-  await writeFile(path, text);
+export async function writeOutput(
+  path: string,
+  content: string | Uint8Array,
+): Promise<void> {
+  await writeFile(path, content);
 }
