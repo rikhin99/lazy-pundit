@@ -36,6 +36,8 @@ A criterion that asks for a test gives the expected value as a literal, as CODIN
 
 A criterion that finds generated text inside text the pundit may edit (a stat line, a tag) names an edit that still contains it, with words added at either end, and what that edit shows. In #120, "wherever it appears whole" was built as a substring match, and the spec review found "…Bench Mob and Alpha" showing as "and Alpha". Name one with only the pundit's punctuation added to end it ("<stat line>. They are cooking.") too: #121's brief didn't, the row quoted "<stat line>.", and the decision came after the sweep, as a second commit.
 
+A rule given as another command's ("the retry and `--keep` rules are as a hand-in's") names each state the two don't share, such as a question the pundit can turn down, and what happens in it. In #184, a hand-in asks nothing, so the brief left open what `revise draft --from`'s retry prompt lists and whether it prints after a no; the spec review found both as bugs.
+
 A criterion for a warning names what clears it: undoing the change, republishing, or a later week. In #76 the brief said when the changed-outcome warning shows but not what ends it, and the spec review found that republishing left it showing, since outcomes were recorded only at draft time.
 
 An example output in a brief matches its criteria: work it out for the fixture week and keep one source for each value. A layout criterion, such as a row fitting on one line, names the narrowest width it holds at. In #94, the example header said "data through week 9" while the criteria said the ranking week (10), and "each row stays on one line" can't hold below about 69 columns.

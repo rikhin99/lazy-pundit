@@ -41,7 +41,7 @@ Before the first test, read the case file in `docs/agents/workflow/` for each ca
 - A change to a hook in `.claude/hooks/` or a check in `.husky/`: `hooks.md`.
 - A change to a helper in `test/support/`, or one that adds something to every draft's output: `test-helpers.md`.
 - A change to `package.json`'s `bin`, `files`, `dependencies` or `scripts`, to `src/cli.ts`'s entry, to `scripts/release.ts` or `scripts/install-smoke.sh`: run `npm run -s install:smoke` (about 20s) right after the commit, before the sweep. It installs HEAD, so a run before the commit tests the code without your change. On a failure, fix it and amend: nothing is pushed yet. CI runs it only after the push, and the pre-commit hook doesn't.
-- A change to a command's arguments or options: `git grep -n 'Usage: lazy-pundit <command>' test/` and update each pinned usage line before the reviews.
+- A change to a command's arguments or options: grep `test/` for its usage line and its old placeholder, with the command's name in place (`git grep -n -e 'lazy-pundit revise \[options\]' -e '<team|intro>' test/`), and update each pinned line before the reviews. In #184, `<command>` run as written matched nothing, and `fixture-workspace.test.ts`'s usage line failed only in the full suite.
 
 A pasted `/implement` arrives as text, and the skill can't be loaded with the Skill tool, so read `~/.claude/plugins/cache/mattpocock/mattpocock-skills/*/skills/engineering/implement/SKILL.md` directly.
 
