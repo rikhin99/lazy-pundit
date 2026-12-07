@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { gitFreeEnv } from "./support/git-env.ts";
+import { runnerForms } from "./support/runner-forms.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -127,6 +128,23 @@ function runHook(
 }
 
 /**
+ * `runnerForms(command, file)` as a hook table's rows, each refused (exit 2)
+ * but the forms in `letThrough`, which the hook lets through at HEAD (exit 0).
+ */
+function runnerRows(
+  command: string,
+  file: string,
+  letThrough: string[] = [],
+): [string, number][] {
+  const forms = runnerForms(command, file);
+  const unknown = letThrough.filter((form) => !forms.includes(form));
+  if (unknown.length > 0) {
+    throw new Error(`Not a runner form: ${unknown.join(", ")}`);
+  }
+  return forms.map((form) => [form, letThrough.includes(form) ? 0 : 2]);
+}
+
+/**
  * Runs a hook on a Read of `path` (from the repo root, unless absolute), as
  * the harness does.
  */
@@ -218,6 +236,25 @@ describe("the repo's hooks", () => {
     expect(run.error).toBeUndefined();
     expect(run.status).toBe(2);
     expect(run.stderr).not.toBe("");
+  });
+
+  test("runnerForms gives each form that runs a command on a file", () => {
+    expect(runnerForms("sed -n 7,12p", "docs/a.md")).toEqual([
+      "npx sed -n 7,12p docs/a.md",
+      "FOO=1 sed -n 7,12p docs/a.md",
+      "env sed -n 7,12p docs/a.md",
+      "echo docs/a.md | xargs sed -n 7,12p",
+      "find docs -name a.md -exec sed -n 7,12p {} \\;",
+      "timeout 5 sed -n 7,12p docs/a.md",
+      "nice -n 5 sed -n 7,12p docs/a.md",
+      "echo $(sed -n 7,12p docs/a.md)",
+      "echo `sed -n 7,12p docs/a.md`",
+      "\\sed -n 7,12p docs/a.md",
+      "/usr/bin/sed -n 7,12p docs/a.md",
+      "echo docs/a.md | parallel sed -n 7,12p {}",
+      'for f in docs/a.md; do sed -n 7,12p "$f"; done',
+      "cd docs && sed -n 7,12p a.md",
+    ]);
   });
 
   // In #76, `grep -n -E 'logKey|^' src/stakes.ts` printed every line (4.8k).
@@ -351,7 +388,6 @@ describe("the repo's hooks", () => {
     ["tail -n 40 docs/agents/ticket-workflow.md", 2],
     ["git status && cat docs/agents/ticket-workflow.md | grep -n x", 2],
     ["cat < docs/agents/ticket-workflow.md", 2],
-    ["cd docs/agents && cat ticket-workflow.md", 2],
     ["cat docs/agents/ticket-*.md", 2],
     ["nl docs/agents/ticket-workflow.md", 2],
     ["awk 1 docs/agents/ticket-workflow.md", 2],
@@ -384,12 +420,17 @@ describe("the repo's hooks", () => {
     ["grep -n '^\\*\\*' GLOSSARY.md", 0],
     ["grep -n -i '^_Avoid_:.*\\bwriter\\b' GLOSSARY.md", 0],
     ["git diff GLOSSARY.md", 0],
-    // From #179's spec review: what runs a command, and other readers.
-    ["FOO=1 cat docs/agents/ticket-workflow.md", 2],
-    ["timeout 5 cat docs/agents/ticket-workflow.md", 2],
+    // From #179's spec review: what runs a command, and other readers. The
+    // forms that hand the file from elsewhere go through at HEAD, on Watch
+    // since #195's triage (parallel since #196).
+    ...runnerRows("cat", "docs/agents/ticket-workflow.md", [
+      "npx cat docs/agents/ticket-workflow.md",
+      "echo docs/agents/ticket-workflow.md | xargs cat",
+      "find docs/agents -name ticket-workflow.md -exec cat {} \\;",
+      "echo docs/agents/ticket-workflow.md | parallel cat {}",
+      'for f in docs/agents/ticket-workflow.md; do cat "$f"; done',
+    ]),
     ["/bin/cat docs/agents/ticket-workflow.md", 2],
-    ["\\cat docs/agents/ticket-workflow.md", 2],
-    ["echo $(cat docs/agents/ticket-workflow.md)", 2],
     ["nice -n 5 head -80 docs/agents/ticket-workflow.md", 2],
     ["tr a a < docs/agents/ticket-workflow.md", 2],
     ["cut -c1-9999 docs/agents/ticket-workflow.md", 2],
@@ -422,16 +463,18 @@ describe("the repo's hooks", () => {
     ["sed -n '48p;97,135p' docs/agents/module-map.md | cut -c1-200", 2],
     ["sed --quiet 97,135p docs/agents/module-map.md | cut -c1-200", 2],
     ["sed -n 97,135p < docs/agents/module-map.md | cut -c1-200", 2],
-    ["cd docs/agents && sed -n 97,135p module-map.md | cut -c1-200", 2],
     ["sed -n 97,135p docs/agents/module-*.md | cut -c1-200", 2],
-    ["\\sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
-    ["/usr/bin/sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
-    ["FOO=1 sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
-    ["timeout 5 sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
-    ["echo $(sed -n 97,135p docs/agents/module-map.md | cut -c1-200)", 2],
-    ["echo `sed -n 97,135p docs/agents/module-map.md | cut -c1-200`", 2],
+    // What runs it. The forms that hand the file from elsewhere go through at
+    // HEAD, on Watch since #195's triage (parallel since #196).
+    ...runnerRows("sed -n 97,135p", "docs/agents/module-map.md", [
+      "npx sed -n 97,135p docs/agents/module-map.md",
+      "echo docs/agents/module-map.md | xargs sed -n 97,135p",
+      "find docs/agents -name module-map.md -exec sed -n 97,135p {} \\;",
+      "echo docs/agents/module-map.md | parallel sed -n 97,135p {}",
+      'for f in docs/agents/module-map.md; do sed -n 97,135p "$f"; done',
+    ]),
     // From #192's reviews: an escaped `$`, other globs, a second file, and
-    // the runner and flag lists in docs/agents/workflow/hooks.md.
+    // the flag list in docs/agents/workflow/hooks.md.
     ['sed -n "97,\\$p" docs/agents/module-map.md', 2],
     ["sed -n 97,\\$p docs/agents/module-map.md", 2],
     ["sed -n 97,135p docs/agents/module-ma?.md | cut -c1-200", 2],
@@ -440,8 +483,6 @@ describe("the repo's hooks", () => {
       "sed -n 97,135p docs/agents/module-map.md docs/agents/ticket-workflow.md | cut -c1-200",
       2,
     ],
-    ["env sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
-    ["nice -n 5 sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
     ["sed --silent 97,135p docs/agents/module-map.md | cut -c1-200", 2],
     ["sed -En 97,135p docs/agents/module-map.md | cut -c1-200", 2],
     // Read whole: no address, `1,$`, or no -n (sed prints every line).
@@ -562,16 +603,17 @@ describe("the repo's hooks", () => {
     ["sed -En 7,8p docs/agents/ticket-workflow.md", 0],
     ["sed --quiet 7,8p docs/agents/ticket-workflow.md", 0],
     ["sed -e 7,8p -n docs/agents/ticket-workflow.md", 0],
-    // What runs it, and where it finds the file.
-    ["\\sed -n 7,12p docs/agents/ticket-workflow.md", 2],
-    ["/usr/bin/sed -n 7,12p docs/agents/ticket-workflow.md", 2],
-    ["FOO=1 sed -n 7,12p docs/agents/ticket-workflow.md", 2],
-    ["timeout 5 sed -n 7,12p docs/agents/ticket-workflow.md", 2],
-    ["env sed -n 7,12p docs/agents/ticket-workflow.md", 2],
-    ["nice -n 5 sed -n 7,12p docs/agents/ticket-workflow.md", 2],
-    ["echo $(sed -n 7,12p docs/agents/ticket-workflow.md)", 2],
+    // What runs it, and where it finds the file. The forms that hand the file
+    // from elsewhere go through at HEAD, on Watch since #195's triage
+    // (parallel since #196).
+    ...runnerRows("sed -n 7,12p", "docs/agents/ticket-workflow.md", [
+      "npx sed -n 7,12p docs/agents/ticket-workflow.md",
+      "echo docs/agents/ticket-workflow.md | xargs sed -n 7,12p",
+      "find docs/agents -name ticket-workflow.md -exec sed -n 7,12p {} \\;",
+      "echo docs/agents/ticket-workflow.md | parallel sed -n 7,12p {}",
+      'for f in docs/agents/ticket-workflow.md; do sed -n 7,12p "$f"; done',
+    ]),
     ["git status; sed -n 7,12p docs/agents/ticket-workflow.md | head", 2],
-    ["cd docs/agents && sed -n 7,12p ticket-workflow.md", 2],
     ["sed -n 7,12p docs/agents/ticket-*.md", 2],
     // A range of another doc, and an in-place edit, aren't the workflow's.
     ["sed -n 7,12p docs/agents/sweep.md", 0],
@@ -712,6 +754,12 @@ describe("the repo's hooks", () => {
     ['git commit -m "Retro: `npx prettier` ran"', 2],
     ['echo "$(npx prettier --version)"', 2],
     ["sh <<EOF\nnpx prettier x.ts\nEOF", 2],
+    // The runner list (#196). A backslash before the name and a parallel go
+    // through at HEAD, put on Watch in #196.
+    ...runnerRows("prettier --write", "src/x.ts", [
+      "\\prettier --write src/x.ts",
+      "echo src/x.ts | parallel prettier --write {}",
+    ]),
     ["git commit -m 'Retro: `npx prettier --write` downloaded it'", 0],
     ['git commit -m "Use Biome; prettier rewraps differently"', 0],
     ["gh pr create --body-file - <<'EOF'\nprettier was used\nEOF", 0],
@@ -1081,9 +1129,11 @@ describe("the repo's hooks", () => {
     ["sed -i '' 's/a/b/' `printf x; echo test/a.ts`", 2],
     ["git ls-files | grep test/ | parallel sed -i '' 's/a/b/' {}", 2],
     [`f=test/a.test.ts; sed -i '' 's/a/b/' "$f"`, 2],
-    // What runs the edit doesn't hide it.
-    ["\\sed -i '' 's/a/b/' test/a.test.ts", 2],
-    ["/usr/bin/sed -i '' 's/a/b/' test/a.test.ts", 2],
+    // What runs the edit doesn't hide it. A find from a folder named without
+    // its slash goes through at HEAD, put on Watch in #196.
+    ...runnerRows("sed -i '' 's/a/b/'", "test/a.test.ts", [
+      "find test -name a.test.ts -exec sed -i '' 's/a/b/' {} \\;",
+    ]),
     ["env LC_ALL=C sed -i '' 's/a/b/' test/a.test.ts", 2],
     ["LC_ALL=C sed -i '' 's/a/b/' test/a.test.ts", 2],
     ["timeout 5 sed -i '' 's/a/b/' src/x.ts", 2],
