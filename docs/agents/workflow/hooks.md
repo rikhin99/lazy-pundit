@@ -8,6 +8,10 @@ Add a new hook to `.claude/settings.json` after its rows run green: the harness 
 
 A hook that stops refusing a shape lists, before the reviews, each command HEAD refused only because it read the whole text, and gives each a row expecting HEAD's refusal. In #155 the hook stopped reading a body-file flag in quoted text, and the spec review found four commands HEAD had refused that the first cut let through: an interpreter's code (`python3 -c`, `perl -e`, `awk`, `node -e`), a `<<` shift in `((…))` read as a heredoc, quotes inside `${…}`, and a `case` inside `$(…)`. Each cost a red row in a second fix round.
 
+A change to how a hook splits or reads a command (a new separator, quote or backslash handling) is a new shape: both lists above apply, and the runner list gets a row each. Add a row for each form that hands the command its files from another part of the call: a loop's `"$f"`, a backtick, `$(…)`, `xargs`, `parallel`, and a `cd` before it. In #189 the first cut skipped both lists, and the reviews found `\sed` hidden by the new backslash handling, plus a backtick and `parallel` going through: a fix round of about 25k.
+
+To grep `test/` for the shape a hook refuses, break the word in the pattern (`s[e]d +-[i]`): the hook reads the pattern as the shape itself, and in #189 refused the build's own grep.
+
 A hook that refuses a new shape: `git grep` the docs for that shape, and rewrite each hit in the same commit. In #153 `sweep.md` appended a ticket section by piping into `gh issue edit --body-file -`, which the build now refused; a grep before the sweep found it.
 
 A hook's tests run it as the harness does, through `runHook` in `test/hooks.test.ts`. Text the build sends through Bash (a script, a heredoc) is checked by the hooks too, so a script holding the refused shape goes in a scratch file run by path.
