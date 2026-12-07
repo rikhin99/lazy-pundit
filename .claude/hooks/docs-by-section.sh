@@ -7,7 +7,9 @@
 # time (#168: part of a 6.5k jump). Subagents read them on purpose (the sweep,
 # the reviews), so this holds only in the main session. A line range of the
 # workflow stays inside one step, the opening paragraph counting as one (#165
-# read steps 1 to 3 in one `sed -n 1,66p`, about 5k).
+# read steps 1 to 3 in one `sed -n 1,66p`, about 5k). A sed of the map reads
+# 10 lines at most, clipped or not (#165's `sed -n 97,135p … | cut -c1-600`
+# read the test seams whole, about 6.2k).
 input=$(cat)
 [ -n "$(printf '%s' "$input" | jq -r '.agent_id // ""')" ] && exit 0
 
@@ -19,6 +21,16 @@ crosses() {
     BEGIN { if (b == "$") b = 1e18; else if (b ~ /^\+/) b = a + substr(b, 2) }
     $1 > a + 0 && $1 <= b + 0 { hit = 1 }
     END { exit !hit }'
+}
+
+# Whether lines $1 to $2 of the map run past 10, with $2 read as `crosses`
+# reads it.
+map_range_too_long() {
+  awk -v a="$1" -v b="$2" 'BEGIN {
+    if (b == "$") exit 0
+    n = b ~ /^\+/ ? substr(b, 2) + 1 : b - a + 1
+    exit !(n > 10)
+  }'
 }
 
 wmsg="Read docs/agents/ticket-workflow.md a step at a time, not whole: list the steps with \`grep -n '^## ' docs/agents/ticket-workflow.md\`, then read one with \`sed -n '/^## 2\./,/^## 3\./p' docs/agents/ticket-workflow.md\` (step 2 here)."
@@ -78,10 +90,15 @@ Bash)
   verdict=$(printf '%s\n' "$segments" | while IFS= read -r s; do
     # A file named only as a write target (`> f`) isn't read.
     read=$(printf '%s' "$s" | sed -E 's/>>? *[^ ]+//g')
+    # A glob (`*`, `?`, `[p]`) names the map too. Its ranges are checked even
+    # when the workflow, named beside it, gives the segment its class.
+    names_map=$(printf '%s' "$read" | grep -Eq 'module-map\.md|module-[^ ]*[]*?[]' && echo 1)
     if printf '%s' "$read" | grep -Eq 'ticket-workflow\.md|ticket-[^ ]*\*|docs/agents/\*'; then
       doc=w
     elif printf '%s' "$read" | grep -Eq 'GLOSSARY\.md'; then
       doc=g
+    elif [ -n "$names_map" ]; then
+      doc=m
     else
       continue
     fi
@@ -89,6 +106,9 @@ Bash)
     # `/bin/cat` run cat too.
     word=$(printf '%s' "$read" | sed -E 's/^< *[^ ]+ *//' | awk '{print $1}' |
       sed -E 's/^\\//; s#^/([^ /]*/)*##')
+    # Only sed is ruled on for the map: long-line-docs.sh asks a clipped grep,
+    # and a grep that matches nothing leaves the map to be read whole.
+    [ $doc = m ] && [ "$word" != sed ] && continue
     case $word in
     # A pattern opens with `(` here: inside `$(…)`, a bare `)` ends it.
     (cat | bat | less | more | nl | tac | head | tail | view | cut | paste | tr)
@@ -104,9 +124,10 @@ Bash)
       ;;
     (sed)
       # `sed -i` edits in place (macOS's takes an empty suffix, `-i ''`). No
-      # address (or `1,$`) reads either file whole; a line address reads a
-      # range, refused for the glossary, and for the workflow when it crosses
-      # a step's heading. Each `A,B` in the script (`-e`s, `;`s) on its own.
+      # address (or `1,$`) reads the file whole; a line address reads a
+      # range, refused for the glossary, for the workflow when it crosses a
+      # step's heading, and for the map past 10 lines. Each `A,B` in the
+      # script (`-e`s, `;`s) on its own.
       if [ $doc = g ]; then
         whole="[0-9\$]|p['\"]? |['\"]{2}"
       else
@@ -116,16 +137,21 @@ Bash)
         continue
       elif printf '%s' "$read" | grep -Eq "sed( +-[A-Za-z]+)* +['\"]?($whole)"; then
         echo $doc
-      elif [ $doc = w ] &&
+      elif [ $doc != g ] &&
         ! printf '%s' "$read" | grep -Eq ' (-[A-Za-z]*n[A-Za-z]*|--quiet|--silent)( |$)'; then
         # Without -n, sed prints every line, whatever range its script names.
-        echo w
-      elif [ $doc = w ]; then
-        # sed takes a space beside the comma (`7, 12p`).
+        echo $doc
+      elif [ $doc != g ]; then
+        # sed takes a space beside the comma (`7, 12p`), and a `$` escaped
+        # from the shell (`"97,\$p"`).
         for range in $(printf '%s' "$read" |
-          grep -oE '[0-9]+ *, *([0-9]+|\$|\+[0-9]+)' | tr -d ' '); do
-          if crosses "${range%%,*}" "${range#*,}" "${CLAUDE_PROJECT_DIR:-.}/docs/agents/ticket-workflow.md"; then
+          grep -oE '[0-9]+ *, *([0-9]+|\\?\$|\+[0-9]+)' | tr -d ' \\'); do
+          from=${range%%,*} to=${range#*,}
+          if [ $doc = w ] && crosses "$from" "$to" "${CLAUDE_PROJECT_DIR:-.}/docs/agents/ticket-workflow.md"; then
             echo w
+            break
+          elif [ -n "$names_map" ] && map_range_too_long "$from" "$to"; then
+            echo m
             break
           fi
         done
@@ -147,6 +173,10 @@ Bash)
     ;;
   *g*)
     echo "$gmsg" >&2
+    exit 2
+    ;;
+  *m*)
+    echo "$mmsg" >&2
     exit 2
     ;;
   esac

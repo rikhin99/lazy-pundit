@@ -366,6 +366,8 @@ describe("the repo's hooks", () => {
     ["sed -n 48p docs/agents/ticket-workflow.md", 0],
     ["awk 'NR>=7 && NR<=22' docs/agents/ticket-workflow.md", 0],
     ["sed -n '1,$p' docs/agents/ticket-workflow.md", 2],
+    // From #192's spec review: an escaped `$` runs to the last line too.
+    ['sed -n "30,\\$p" docs/agents/ticket-workflow.md', 2],
     ["sed -n 294,350p GLOSSARY.md", 2],
     ["sed -n '294,350p' GLOSSARY.md", 2],
     ["sed -ne 294,350p GLOSSARY.md", 2],
@@ -400,6 +402,76 @@ describe("the repo's hooks", () => {
     ["printf 'x\\n' >> GLOSSARY.md", 0],
   ])("docs-by-section.sh on %s exits %i", (command, status) => {
     expect(runHook("docs-by-section.sh", command).status).toBe(status);
+  });
+
+  // In #165 a `sed -n 97,135p` of the module map, clipped with `cut`, read the
+  // test seams whole (about 6.2k): a sed range of the map is 10 lines at most,
+  // clipped or not (#192).
+  const map165 =
+    "sed -n 7p docs/agents/module-map.md; sed -n 48p docs/agents/module-map.md; sed -n 52,53p docs/agents/module-map.md; sed -n 66,68p docs/agents/module-map.md; sed -n 97,135p docs/agents/module-map.md | cut -c1-600";
+  test.each([
+    [map165, 2],
+    ["sed -n 97,107p docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed -n '97,135p' docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed -n '97,$p' docs/agents/module-map.md", 2],
+    ["sed -n 97,+20p docs/agents/module-map.md", 2],
+    ["sed -n 97,+10p docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed -n '97, 107p' docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed -n -e 48p -e 97,135p docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed -n '48p;97,135p' docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed --quiet 97,135p docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed -n 97,135p < docs/agents/module-map.md | cut -c1-200", 2],
+    ["cd docs/agents && sed -n 97,135p module-map.md | cut -c1-200", 2],
+    ["sed -n 97,135p docs/agents/module-*.md | cut -c1-200", 2],
+    ["\\sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
+    ["/usr/bin/sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
+    ["FOO=1 sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
+    ["timeout 5 sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
+    ["echo $(sed -n 97,135p docs/agents/module-map.md | cut -c1-200)", 2],
+    ["echo `sed -n 97,135p docs/agents/module-map.md | cut -c1-200`", 2],
+    // From #192's reviews: an escaped `$`, other globs, a second file, and
+    // the runner and flag lists in docs/agents/workflow/hooks.md.
+    ['sed -n "97,\\$p" docs/agents/module-map.md', 2],
+    ["sed -n 97,\\$p docs/agents/module-map.md", 2],
+    ["sed -n 97,135p docs/agents/module-ma?.md | cut -c1-200", 2],
+    ["sed -n 97,135p docs/agents/module-ma[p].md | cut -c1-200", 2],
+    [
+      "sed -n 97,135p docs/agents/module-map.md docs/agents/ticket-workflow.md | cut -c1-200",
+      2,
+    ],
+    ["env sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
+    ["nice -n 5 sed -n 97,135p docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed --silent 97,135p docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed -En 97,135p docs/agents/module-map.md | cut -c1-200", 2],
+    // Read whole: no address, `1,$`, or no -n (sed prints every line).
+    ["sed -n p docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed '' docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed 97,98d docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed 48p docs/agents/module-map.md | cut -c1-200", 2],
+    ["sed -n 97,106p docs/agents/module-map.md | cut -c1-200", 0],
+    ["sed -n 97,+9p docs/agents/module-map.md | cut -c1-200", 0],
+    ["sed -n 97,+5p docs/agents/module-map.md", 0],
+    ["sed -n 48p docs/agents/module-map.md", 0],
+    ["sed -n 107,97p docs/agents/module-map.md | cut -c1-200", 0],
+    [
+      "sed -n 7p docs/agents/module-map.md; sed -n 52,53p docs/agents/module-map.md",
+      0,
+    ],
+    ["sed -n '/lineup\\.ts/p' docs/agents/module-map.md | cut -c1-200", 0],
+    ["grep -n foo docs/agents/module-map.md | cut -c1-200", 0],
+    ["sed -i '' -e 's/a/b/' docs/agents/module-map.md", 0],
+    ["git commit -m 'never sed -n 97,135p docs/agents/module-map.md'", 0],
+    ["echo 'sed -n 97,135p docs/agents/module-map.md'", 0],
+    // Other readers of the map are long-line-docs.sh's (out of #192's scope).
+    ["head -40 docs/agents/module-map.md | cut -c1-200", 0],
+  ])("docs-by-section.sh on the map's %s exits %i", (command, status) => {
+    expect(runHook("docs-by-section.sh", command).status).toBe(status);
+  });
+
+  test("docs-by-section.sh lets a subagent read a long range of the map", () => {
+    expect(
+      runHook("docs-by-section.sh", map165, DENYLIST, { agentId: "a1" }).status,
+    ).toBe(0);
   });
 
   test.each([
@@ -570,14 +642,20 @@ describe("the repo's hooks", () => {
       expect(stderr).toContain("grep -n '^\\*\\*' GLOSSARY.md");
       expect(stderr).not.toContain("sed -n a,bp");
     }
-    expect(
+    for (const stderr of [
       runRead("docs-by-section.sh", "docs/agents/module-map.md", {
         offset: 18,
         limit: 9,
       }).stderr,
-    ).toContain(
-      "grep -n -i -E '<names>' docs/agents/module-map.md | cut -c1-200",
-    );
+      runHook(
+        "docs-by-section.sh",
+        "sed -n 97,107p docs/agents/module-map.md | cut -c1-200",
+      ).stderr,
+    ]) {
+      expect(stderr).toContain(
+        "grep -n -i -E '<names>' docs/agents/module-map.md | cut -c1-200",
+      );
+    }
   });
 
   // In #120 an `echo ===` between two mutate calls stopped the second. In #93
