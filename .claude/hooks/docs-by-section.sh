@@ -5,9 +5,21 @@
 # and, as its step 1 says, GLOSSARY.md by heading,
 # never a line range (#171: +3.3k); module-map.md by a clipped grep, a row at a
 # time (#168: part of a 6.5k jump). Subagents read them on purpose (the sweep,
-# the reviews), so this holds only in the main session.
+# the reviews), so this holds only in the main session. A line range of the
+# workflow stays inside one step, the opening paragraph counting as one (#165
+# read steps 1 to 3 in one `sed -n 1,66p`, about 5k).
 input=$(cat)
 [ -n "$(printf '%s' "$input" | jq -r '.agent_id // ""')" ] && exit 0
+
+# Whether lines $1 to $2 of the workflow $3 hold a `## ` heading after the
+# first: a range that starts on a step's heading reads that step only. $2 may
+# be sed's `$` (the last line) or `+N` (N lines after $1).
+crosses() {
+  grep -n '^## ' "$3" 2>/dev/null | awk -F: -v a="$1" -v b="$2" '
+    BEGIN { if (b == "$") b = 1e18; else if (b ~ /^\+/) b = a + substr(b, 2) }
+    $1 > a + 0 && $1 <= b + 0 { hit = 1 }
+    END { exit !hit }'
+}
 
 wmsg="Read docs/agents/ticket-workflow.md a step at a time, not whole: list the steps with \`grep -n '^## ' docs/agents/ticket-workflow.md\`, then read one with \`sed -n '/^## 2\./,/^## 3\./p' docs/agents/ticket-workflow.md\` (step 2 here)."
 gmsg="Read GLOSSARY.md by heading, never whole or by line range: list the headings with \`grep -n '^\*\*' GLOSSARY.md\`, then read each entry the ticket names with \`grep -n -A2 '^\*\*<Term>\*\*' GLOSSARY.md\`. To edit an entry, Read its line with \`offset\` at its line number and \`limit\` 1."
@@ -22,8 +34,10 @@ Read)
   case $path in
   */ticket-workflow.md)
     # A limit as long as the file reads it whole too.
-    if [ -z "$limit" ] || { [ "${offset:-1}" -le 1 ] &&
-      [ "$limit" -ge "$(wc -l <"$path" | tr -d ' ')" ]; }; then
+    start=${offset:-1}
+    if [ -z "$limit" ] || { [ "$start" -le 1 ] &&
+      [ "$limit" -ge "$(wc -l <"$path" | tr -d ' ')" ]; } ||
+      crosses "$start" "$((start + limit - 1))" "$path"; then
       echo "$wmsg" >&2
       exit 2
     fi
@@ -91,15 +105,26 @@ Bash)
     (sed)
       # `sed -i` edits in place (macOS's takes an empty suffix, `-i ''`). No
       # address (or `1,$`) reads either file whole; a line address reads a
-      # range, refused for the glossary only.
+      # range, refused for the glossary, and for the workflow when it crosses
+      # a step's heading. Each `A,B` in the script (`-e`s, `;`s) on its own.
       if [ $doc = g ]; then
         whole="[0-9\$]|p['\"]? |['\"]{2}"
       else
         whole="(1,\\\$)?p['\"]? |['\"]{2}"
       fi
-      if ! printf '%s' "$read" | grep -Eq 'sed( +-[A-Za-z]+)* +-[A-Za-z]*i' &&
-        printf '%s' "$read" | grep -Eq "sed( +-[A-Za-z]+)* +['\"]?($whole)"; then
+      if printf '%s' "$read" | grep -Eq 'sed( +-[A-Za-z]+)* +-[A-Za-z]*i'; then
+        continue
+      elif printf '%s' "$read" | grep -Eq "sed( +-[A-Za-z]+)* +['\"]?($whole)"; then
         echo $doc
+      elif [ $doc = w ]; then
+        # sed takes a space beside the comma (`7, 12p`).
+        for range in $(printf '%s' "$read" |
+          grep -oE '[0-9]+ *, *([0-9]+|\$|\+[0-9]+)' | tr -d ' '); do
+          if crosses "${range%%,*}" "${range#*,}" "${CLAUDE_PROJECT_DIR:-.}/docs/agents/ticket-workflow.md"; then
+            echo w
+            break
+          fi
+        done
       fi
       ;;
     (grep | rg)

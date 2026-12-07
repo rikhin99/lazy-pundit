@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { describe, expect, test } from "vitest";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -89,7 +89,8 @@ const BRIEF_QUERY =
 /**
  * Runs a hook as the harness does, on a Bash command, from the repo root.
  * `cwd` is the Bash call's folder, sent in the input; `home` is its `HOME`;
- * `agentId` marks a subagent's call, as the harness does.
+ * `agentId` marks a subagent's call, as the harness does; `projectDir` is
+ * `CLAUDE_PROJECT_DIR`, the repo root unless given.
  */
 function runHook(
   hook: string,
@@ -99,7 +100,13 @@ function runHook(
     cwd,
     home,
     agentId,
-  }: { cwd?: string; home?: string; agentId?: string } = {},
+    projectDir = ROOT,
+  }: {
+    cwd?: string;
+    home?: string;
+    agentId?: string;
+    projectDir?: string;
+  } = {},
 ) {
   return spawnSync(join(ROOT, ".claude", "hooks", hook), {
     input: JSON.stringify({
@@ -110,7 +117,7 @@ function runHook(
     }),
     env: {
       ...process.env,
-      CLAUDE_PROJECT_DIR: ROOT,
+      CLAUDE_PROJECT_DIR: projectDir,
       DENYLIST: denylist,
       ...(home ? { HOME: home } : {}),
     },
@@ -118,7 +125,10 @@ function runHook(
   });
 }
 
-/** Runs a hook on a Read of `path` (from the repo root), as the harness does. */
+/**
+ * Runs a hook on a Read of `path` (from the repo root, unless absolute), as
+ * the harness does.
+ */
 function runRead(
   hook: string,
   path: string,
@@ -130,7 +140,10 @@ function runRead(
       tool_name: "Read",
       agent_id: agentId,
       // As given, not normalized: a `..` in the path stays in it.
-      tool_input: { file_path: `${ROOT}/${path}`, ...range },
+      tool_input: {
+        file_path: isAbsolute(path) ? path : `${ROOT}/${path}`,
+        ...range,
+      },
     }),
     env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT },
     encoding: "utf8",
@@ -148,6 +161,27 @@ for (const dir of [CALL_DIR, CALL_HOME]) {
 mkdirSync(join(CALL_DIR, "sub"));
 writeFileSync(join(CALL_DIR, "sub", "clean.md"), "Week 8 went to form.\n");
 writeFileSync(join(CALL_DIR, "a=c.md"), "Zorblax won\n");
+
+// A project whose workflow has its `## ` headings at lines 5, 10 and 15, so
+// the range rows don't move when a retro grows a step of the real one (#191).
+const WORKFLOW_PROJECT = mkdtempSync(join(tmpdir(), "lazy-pundit-workflow-"));
+const WORKFLOW = join(WORKFLOW_PROJECT, "docs", "agents", "ticket-workflow.md");
+mkdirSync(join(WORKFLOW_PROJECT, "docs", "agents"), { recursive: true });
+writeFileSync(
+  WORKFLOW,
+  `${[
+    "# Ticket workflow",
+    "",
+    "Read each step as you reach it.",
+    "",
+    "## 1. One",
+    ...Array(4).fill("Step one."),
+    "## 2. Two",
+    ...Array(4).fill("Step two."),
+    "## 3. Three",
+    ...Array(3).fill("Step three."),
+  ].join("\n")}\n`,
+);
 
 /** Each hook command's script, as a path under `.claude/hooks/`. */
 function hooks(): string[] {
@@ -371,7 +405,6 @@ describe("the repo's hooks", () => {
   test.each([
     ["docs/agents/ticket-workflow.md", {}, 2],
     ["docs/agents/ticket-workflow.md", { offset: 7 }, 2],
-    ["docs/agents/ticket-workflow.md", { offset: 7, limit: 16 }, 0],
     ["GLOSSARY.md", { offset: 294, limit: 56 }, 2],
     ["GLOSSARY.md", { offset: 294 }, 2],
     ["GLOSSARY.md", { limit: 40 }, 2],
@@ -420,6 +453,88 @@ describe("the repo's hooks", () => {
       runHook("docs-by-section.sh", "sed -n 294,350p GLOSSARY.md", DENYLIST, {
         agentId: "a1",
       }).status,
+    ).toBe(0);
+  });
+
+  // In #165 one `sed -n 1,66p` read steps 1 to 3 at once (about 5k): a line
+  // range of the workflow stays inside one step (#191).
+  test.each([
+    ["sed -n 7,12p docs/agents/ticket-workflow.md", 2],
+    ["sed -n 6,10p docs/agents/ticket-workflow.md", 2],
+    ["sed -n '6,8p;12,16p' docs/agents/ticket-workflow.md", 2],
+    ["sed -n 3,6p docs/agents/ticket-workflow.md", 2],
+    ["sed -n 5,9p docs/agents/ticket-workflow.md", 0],
+    ["sed -n 11,13p docs/agents/ticket-workflow.md", 0],
+    ["sed -n 10p docs/agents/ticket-workflow.md", 0],
+    ["sed -n '6,8p;11,13p' docs/agents/ticket-workflow.md", 0],
+    ["sed -n '/^## 2\\./,/^## 3\\./p' docs/agents/ticket-workflow.md", 0],
+    ["awk 'NR>=7 && NR<=12' docs/agents/ticket-workflow.md", 0],
+    // Other spellings of a crossing range.
+    ["sed -n '7,12p' docs/agents/ticket-workflow.md", 2],
+    ['sed -n "7,12p" docs/agents/ticket-workflow.md', 2],
+    ["sed -ne 7,12p docs/agents/ticket-workflow.md", 2],
+    ["sed -n -e 6,8p -e 12,16p docs/agents/ticket-workflow.md", 2],
+    ["sed -n '7,12{p;}' docs/agents/ticket-workflow.md", 2],
+    ["sed -n '12,$p' docs/agents/ticket-workflow.md", 2],
+    ["sed -n 7,+5p docs/agents/ticket-workflow.md", 2],
+    ["sed -n '7, 12p' docs/agents/ticket-workflow.md", 2],
+    ["sed -n '7 ,12p' docs/agents/ticket-workflow.md", 2],
+    ["sed 7,12p docs/agents/ticket-workflow.md", 2],
+    ["sed -n 7,12p < docs/agents/ticket-workflow.md", 2],
+    // What runs it, and where it finds the file.
+    ["\\sed -n 7,12p docs/agents/ticket-workflow.md", 2],
+    ["/usr/bin/sed -n 7,12p docs/agents/ticket-workflow.md", 2],
+    ["FOO=1 sed -n 7,12p docs/agents/ticket-workflow.md", 2],
+    ["timeout 5 sed -n 7,12p docs/agents/ticket-workflow.md", 2],
+    ["env sed -n 7,12p docs/agents/ticket-workflow.md", 2],
+    ["nice -n 5 sed -n 7,12p docs/agents/ticket-workflow.md", 2],
+    ["echo $(sed -n 7,12p docs/agents/ticket-workflow.md)", 2],
+    ["git status; sed -n 7,12p docs/agents/ticket-workflow.md | head", 2],
+    ["cd docs/agents && sed -n 7,12p ticket-workflow.md", 2],
+    ["sed -n 7,12p docs/agents/ticket-*.md", 2],
+    // A range of another doc, and an in-place edit, aren't the workflow's.
+    ["sed -n 7,12p docs/agents/sweep.md", 0],
+    ["sed -i '' -e '7,12s/a/b/' docs/agents/ticket-workflow.md", 0],
+    ["git commit -m 'never sed -n 7,12p docs/agents/ticket-workflow.md'", 0],
+    ["echo 'sed -n 7,12p docs/agents/ticket-workflow.md'", 0],
+  ])("docs-by-section.sh on the fixture's %s exits %i", (command, status) => {
+    expect(
+      runHook("docs-by-section.sh", command, DENYLIST, {
+        projectDir: WORKFLOW_PROJECT,
+      }).status,
+    ).toBe(status);
+  });
+
+  test.each([
+    [{ offset: 7, limit: 6 }, 2],
+    [{ offset: 6, limit: 5 }, 2],
+    [{ offset: 3, limit: 4 }, 2],
+    [{ limit: 6 }, 2],
+    [{ offset: 5, limit: 5 }, 0],
+    [{ offset: 11, limit: 3 }, 0],
+    [{ offset: 10, limit: 1 }, 0],
+    [{ limit: 4 }, 0],
+  ])(
+    "docs-by-section.sh on a Read of the fixture workflow with %o exits %i",
+    (range, status) => {
+      expect(runRead("docs-by-section.sh", WORKFLOW, range).status).toBe(
+        status,
+      );
+    },
+  );
+
+  test("docs-by-section.sh lets a subagent read across steps", () => {
+    expect(
+      runRead("docs-by-section.sh", WORKFLOW, { offset: 7, limit: 6 }, "a1")
+        .status,
+    ).toBe(0);
+    expect(
+      runHook(
+        "docs-by-section.sh",
+        "sed -n 7,12p docs/agents/ticket-workflow.md",
+        DENYLIST,
+        { agentId: "a1", projectDir: WORKFLOW_PROJECT },
+      ).status,
     ).toBe(0);
   });
 
