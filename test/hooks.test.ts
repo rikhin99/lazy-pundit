@@ -481,6 +481,14 @@ describe("the repo's hooks", () => {
     ["sed -n '7 ,12p' docs/agents/ticket-workflow.md", 2],
     ["sed 7,12p docs/agents/ticket-workflow.md", 2],
     ["sed -n 7,12p < docs/agents/ticket-workflow.md", 2],
+    // Without -n, sed prints every line besides what its script adds.
+    ["sed 7,8p docs/agents/ticket-workflow.md", 2],
+    ["sed '8,9d' docs/agents/ticket-workflow.md", 2],
+    ["sed -e 7,8p docs/agents/ticket-workflow.md", 2],
+    ["sed -E 's/a/b/' docs/agents/ticket-workflow.md", 2],
+    ["sed -En 7,8p docs/agents/ticket-workflow.md", 0],
+    ["sed --quiet 7,8p docs/agents/ticket-workflow.md", 0],
+    ["sed -e 7,8p -n docs/agents/ticket-workflow.md", 0],
     // What runs it, and where it finds the file.
     ["\\sed -n 7,12p docs/agents/ticket-workflow.md", 2],
     ["/usr/bin/sed -n 7,12p docs/agents/ticket-workflow.md", 2],

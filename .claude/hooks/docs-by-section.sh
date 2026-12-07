@@ -116,6 +116,10 @@ Bash)
         continue
       elif printf '%s' "$read" | grep -Eq "sed( +-[A-Za-z]+)* +['\"]?($whole)"; then
         echo $doc
+      elif [ $doc = w ] &&
+        ! printf '%s' "$read" | grep -Eq ' (-[A-Za-z]*n[A-Za-z]*|--quiet|--silent)( |$)'; then
+        # Without -n, sed prints every line, whatever range its script names.
+        echo w
       elif [ $doc = w ]; then
         # sed takes a space beside the comma (`7, 12p`).
         for range in $(printf '%s' "$read" |
