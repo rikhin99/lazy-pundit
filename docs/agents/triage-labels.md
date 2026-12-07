@@ -34,6 +34,8 @@ A message that tells the pundit what to run or edit, a note as much as an error:
 
 A criterion that asks for a test gives the expected value as a literal, as CODING_STANDARDS.md's Tests rule asks; a test that must fail when a list grows pins the list as a literal. In #97, "built from the list, or checked against it" led to an expectation built from `RERUN_STEPS`, the code under test, and the standards review asked for the literal.
 
+A guard criterion that names a mutation lists only the rows that mutation reaches: trace each row through the code path the mutation changes, and say which check guards any row it doesn't reach. In #191 the brief listed a single-line `sed -n Np` under "refusing any line range", a check that row never reaches, since a single address has no comma.
+
 A criterion that finds generated text inside text the pundit may edit (a stat line, a tag) names an edit that still contains it, with words added at either end, and what that edit shows. In #120, "wherever it appears whole" was built as a substring match, and the spec review found "…Bench Mob and Alpha" showing as "and Alpha". Name one with only the pundit's punctuation added to end it ("<stat line>. They are cooking.") too: #121's brief didn't, the row quoted "<stat line>.", and the decision came after the sweep, as a second commit.
 
 A rule given as another command's ("the retry and `--keep` rules are as a hand-in's") names each state the two don't share, such as a question the pundit can turn down, and what happens in it. In #184, a hand-in asks nothing, so the brief left open what `revise draft --from`'s retry prompt lists and whether it prints after a no; the spec review found both as bugs.
