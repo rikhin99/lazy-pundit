@@ -182,7 +182,10 @@ async function captureWith(
   );
   const input = child.stdio[3] as NodeJS.WritableStream;
   const output = child.stdio[4] as NodeJS.ReadableStream;
-  input.on("error", (err: Error) => end(err));
+  // Chrome going away resets its pipe (on Linux, before `close`): the
+  // `close` that follows ends the run with its exit code and stderr, which
+  // say more than "read ECONNRESET". A run that never closes hits the timer.
+  for (const pipe of [input, output]) pipe.on("error", () => {});
   let buffer = "";
   output.on("data", (data: Buffer) => {
     buffer += data.toString("utf8");
