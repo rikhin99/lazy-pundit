@@ -846,6 +846,51 @@ describe("the repo's hooks", () => {
     ["npx vitest run test/rerun.test.ts 2>&1 | tail -5", 0],
     ["npm run -s outline -- src/cli.ts > /tmp/outline.txt", 0],
     ["cat src/cli.ts >> scratch/out.txt", 0],
+    // A `;` or `|` outside quotes ends the in-place edit's command (#189).
+    ["npx vitest run test/a.test.ts; sed -i '' 's/a/b/' scripts/x.ts", 0],
+    ["sed -i '' 's/a/b/' scripts/x.ts; cat test/a.test.ts", 0],
+    ["git grep -n foo test/ | head -3; sed -i '' 's/a/b/' scripts/x.ts", 0],
+    ["npx vitest run test/a.test.ts && sed -i '' 's/a/b/' scripts/x.ts", 0],
+    ["sed -i '' 's/$/;/' scripts/x.ts; cat test/a.test.ts", 0],
+    ["cat test/a.test.ts | sed -i '' 's/a/b/' scripts/x.ts", 0],
+    ["cat scripts/x.ts; sed -i '' 's/a/b/' test/a.test.ts", 2],
+    ["cat scripts/x.ts | sed -i '' 's/a/b/' test/a.test.ts", 2],
+    ["sed -i '' 's/a/b/' src/x.ts; echo done", 2],
+    ["sed -i '' 's/a/b/' scripts/x.ts\nsed -i '' 's/a/b/' test/a.test.ts", 2],
+    // A quoted `;`, `|` or `&&` is the sed or perl script's, not a split.
+    ["sed -i '' 's/a/b/;s/c/d/' test/a.test.ts", 2],
+    [`sed -i '' "s/a/b/;s/c/d/" test/a.test.ts`, 2],
+    ["sed -i '' 's/a|b/c/' test/a.test.ts", 2],
+    ["sed -i '' 's/a && b/c/' test/a.test.ts", 2],
+    [`sed -i '' "s/\\";/x/" test/a.test.ts`, 2],
+    ["perl -pi -e 's/a/b/; s/c/d/' test/a.test.ts", 2],
+    ["find test/ -name '*.ts' -exec sed -i '' 's/a/b/' {} \\;", 2],
+    // An edit whose files come from outside its own command reads the whole
+    // call, as before #189.
+    [`for f in test/*.ts; do sed -i '' 's/a/b/' "$f"; done`, 2],
+    [`ls test/*.ts | while read f; do sed -i '' 's/a/b/' "$f"; done`, 2],
+    ["git ls-files test/ | xargs sed -i '' 's/a/b/'", 2],
+    ["sed -i '' 's/a/b/' $(git ls-files test/; echo)", 2],
+    ["cd test/; sed -i '' 's/a/b/' a.test.ts", 2],
+    ["cd test && sed -i '' 's/a/b/' a.test.ts", 2],
+    ["pushd test/; sed -i '' 's/a/b/' a.test.ts", 2],
+    ["(cd ./test; sed -i '' 's/a/b/' a.test.ts)", 2],
+    ["sed -i '' 's/a/b/' `git grep -l foo | grep test/`", 2],
+    ["sed -i '' 's/a/b/' `printf x; echo test/a.ts`", 2],
+    ["git ls-files | grep test/ | parallel sed -i '' 's/a/b/' {}", 2],
+    [`f=test/a.test.ts; sed -i '' 's/a/b/' "$f"`, 2],
+    // What runs the edit doesn't hide it.
+    ["\\sed -i '' 's/a/b/' test/a.test.ts", 2],
+    ["/usr/bin/sed -i '' 's/a/b/' test/a.test.ts", 2],
+    ["env LC_ALL=C sed -i '' 's/a/b/' test/a.test.ts", 2],
+    ["LC_ALL=C sed -i '' 's/a/b/' test/a.test.ts", 2],
+    ["timeout 5 sed -i '' 's/a/b/' src/x.ts", 2],
+    ["nice sed -i '' 's/a/b/' src/x.ts", 2],
+    ["npx sed -i '' 's/a/b/' src/x.ts", 2],
+    // Text that only looks like a file from elsewhere keeps the split.
+    [`sed -i '' "s/a$/b/" scripts/x.ts; cat test/a.test.ts`, 0],
+    ["sed -i '' 's/xargs/b/' scripts/x.ts; cat test/a.test.ts", 0],
+    [`sed -i '' 's/a/b/' "$HOME/x" && cat test/a.test.ts`, 0],
   ])("edit-with-edit.sh on %s exits %i", (command, status) => {
     expect(runHook("edit-with-edit.sh", command).status).toBe(status);
   });
