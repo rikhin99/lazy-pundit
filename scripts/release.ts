@@ -12,16 +12,15 @@
  *
  *   npm run -s release -- 0.1.0
  *
- * Before tagging it checks: the tree is clean and on `main`, package.json's
- * version is the one given, so is the plugin's ref in
- * .claude-plugin/marketplace.json (`v<version>`), the tag doesn't exist, and
- * CHANGELOG.md has a `## <version>` entry, whose text it writes to dist/RELEASE_NOTES.md for
- * the GitHub release.
+ * Before tagging it runs the checks in `scripts/release-checks.ts`, which
+ * list them, and stops at the first refusal. The CHANGELOG entry's text goes
+ * to dist/RELEASE_NOTES.md for the GitHub release.
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { checkRelease } from "./release-checks.ts";
 
 const root = join(import.meta.dirname, "..");
 
@@ -34,41 +33,15 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-/** The text under `## <version>` in CHANGELOG.md, up to the next `## ` heading. */
-function changelogEntry(changelog: string, version: string): string {
-  const lines = changelog.split("\n");
-  const heading = new RegExp(`^## ${version.replaceAll(".", "\\.")}(\\s|$)`);
-  const start = lines.findIndex((l) => heading.test(l));
-  if (start === -1) fail(`CHANGELOG.md has no "## ${version}" entry`);
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((l) => l.startsWith("## "));
-  return (end === -1 ? rest : rest.slice(0, end)).join("\n").trim();
-}
-
 const version = process.argv[2] ?? "";
 if (!/^\d+\.\d+\.\d+$/.test(version))
   fail("usage: npm run -s release -- <x.y.z>");
 const tag = `v${version}`;
 
-if (git(["status", "--porcelain"]) !== "") fail("the working tree has changes");
-const branch = git(["rev-parse", "--abbrev-ref", "HEAD"]);
-if (branch !== "main") fail(`on ${branch}, not main`);
+const check = checkRelease(root, version);
+if ("refusal" in check) fail(check.refusal);
+const { notes } = check;
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-if (pkg.version !== version)
-  fail(`package.json is ${pkg.version}, not ${version}`);
-const marketplace = JSON.parse(
-  readFileSync(join(root, ".claude-plugin", "marketplace.json"), "utf8"),
-);
-const ref = marketplace.plugins?.[0]?.source?.ref;
-if (ref !== tag)
-  fail(
-    `.claude-plugin/marketplace.json's ref is ${ref ?? "unset"}, not ${tag}`,
-  );
-if (git(["tag", "--list", tag]) !== "") fail(`tag ${tag} already exists`);
-const notes = changelogEntry(
-  readFileSync(join(root, "CHANGELOG.md"), "utf8"),
-  version,
-);
 
 rmSync(join(root, "dist"), { recursive: true, force: true });
 execFileSync("npm", ["run", "-s", "build"], { cwd: root, stdio: "inherit" });

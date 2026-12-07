@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { gitFreeEnv } from "./support/git-env.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -1213,14 +1214,7 @@ describe("the commit checks (.husky)", () => {
     return line.replace("scripts/", `${ROOT}/scripts/`);
   }
 
-  /**
-   * The environment without git's own variables, which a git hook running
-   * this suite passes on: under `git commit -a`, `GIT_INDEX_FILE` names the
-   * outer repo's index by its full path, and the scratch repo would use it.
-   */
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
-  );
+  const env = gitFreeEnv;
 
   /** A scratch repo holding `a.md`, staged; `git` runs in it. */
   function scratchRepo(file: string) {
