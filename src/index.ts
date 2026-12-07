@@ -14,11 +14,16 @@ export {
   type LlmRequest,
 } from "./anthropic.ts";
 export {
+  type AssistantDraftRevisionOptions,
+  type AssistantDraftRevisionPromptOptions,
+  type AssistantDraftRevisionResult,
   type AssistantOptions,
   type AssistantPrompt,
   AssistantRefusal,
   type AssistantRevisionOptions,
   type AssistantRevisionPromptOptions,
+  assistantDraftRevision,
+  assistantDraftRevisionPrompt,
   assistantPrompt,
   assistantRevision,
   assistantRevisionPrompt,
@@ -234,11 +239,19 @@ export {
   type StepRerun,
 } from "./rerun.ts";
 export {
+  type AnyReviseOptions,
+  type DraftReviseOptions,
+  type DraftRevision,
+  type DraftRevisionResult,
+  type FailedRevision,
+  isWholeDraft,
   type ReviseOptions,
   type RevisionChange,
   RevisionRefusal,
   type RevisionResult,
   revise,
+  reviseDraft,
+  reviseSection,
 } from "./revise.ts";
 export {
   type FetchSleeperOptions,

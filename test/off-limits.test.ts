@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  assistantDraftRevisionPrompt,
   assistantPrompt,
   assistantRevisionPrompt,
   draft,
@@ -12,6 +13,7 @@ import { onStandings, writeLore } from "./support/workspace.ts";
 
 const KEY = "sk-ant-api03-test-key";
 const ASK = { target: "Bench Mob", instruction: "make it meaner" };
+const WHOLE = { target: "draft", instruction: "make it all meaner" };
 
 /** Lore with two sections, then `offLimits` as the rest of the file. */
 const loreWith = (offLimits: string) =>
@@ -32,11 +34,15 @@ async function prompts(lore: string): Promise<Record<string, string>> {
   const revision = scriptedLlm("## {declined}\nNo.");
   ws.deps.llm = revision;
   await revise(ws.dir, ws.deps, ASK);
+  await revise(ws.dir, ws.deps, WHOLE);
   return {
     "first draft": (first.requests[0] as LlmRequest).prompt,
     revision: (revision.requests[0] as LlmRequest).prompt,
+    "draft revision": (revision.requests[1] as LlmRequest).prompt,
     prompt: (await assistantPrompt(ws.dir)).prompt,
     "revise --prompt": (await assistantRevisionPrompt(ws.dir, ASK)).prompt,
+    "revise draft --prompt": (await assistantDraftRevisionPrompt(ws.dir, WHOLE))
+      .prompt,
   };
 }
 
@@ -73,7 +79,11 @@ describe("off-limits topics in every prompt", () => {
   test("a revision's prompt, and only a revision's, says an instruction asking for one is declined", async () => {
     const all = await listed();
     expect(all.revision).toContain(`## The pundit's instruction\n${DECLINE}\n`);
+    expect(all["draft revision"]).toContain(
+      `## The pundit's instruction\n${DECLINE}\nmake it all meaner`,
+    );
     expect(all["revise --prompt"]).toContain(DECLINE);
+    expect(all["revise draft --prompt"]).toContain(DECLINE);
     expect(all["first draft"]).not.toContain(DECLINE);
     expect(all.prompt).not.toContain(DECLINE);
   });

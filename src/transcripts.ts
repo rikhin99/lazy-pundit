@@ -25,8 +25,8 @@ export interface TranscriptPlace {
   week: number;
   /** When the draft or revision began, shared by all its calls. */
   at: Date;
-  /** The section a revision is of; none for a draft. */
-  revision?: SectionKey;
+  /** The section a revision is of, or `draft` for the whole draft; none for a draft. */
+  revision?: SectionKey | "draft";
 }
 
 /** The workspace's LLM transcripts folder, holding a folder per season. */
@@ -37,7 +37,7 @@ export function transcriptsDir(workspaceDir: string): string {
 /**
  * Writes call number `call` of a draft as
  * `transcripts/<season>/week-NN-<time>-<call>.md`, the time in UTC, and of a
- * revision as `week-NN-<time>-revise-<intro or team ID>-<call>.md`, the ID
+ * revision as `week-NN-<time>-revise-<intro, draft or team ID>-<call>.md`, the ID
  * safe for a file name (`sleeper-6`), so it never takes a draft's name.
  */
 export async function writeTranscript(

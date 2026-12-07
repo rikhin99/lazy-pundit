@@ -6,7 +6,6 @@ import {
   withGateFailures,
 } from "./check.ts";
 import type { DraftContext } from "./draft-context.ts";
-import { draftData } from "./draft-data.ts";
 import { list } from "./evidence-pack.ts";
 import { gate, type SectionKey } from "./llm-gate.ts";
 import { refuseLocal, validatorNames } from "./lore.ts";
@@ -22,26 +21,37 @@ import {
   type CheckedContext,
   checkedContext,
   confirmAndWrite,
+  confirmAndWriteDraft,
+  type DraftReviseOptions,
+  type DraftRevisionResult,
+  draftRevisionRequest,
+  draftSections,
+  editedSections,
   gradedRevision,
+  gradedSections,
   introTarget,
+  leaveOutEdited,
   llmProseFile,
   type ReviseOptions,
   type RevisionResult,
   refuseOlderDraft,
+  revisionDraft,
   revisionRequest,
   revisionTarget,
   type Target,
   teamTarget,
   warner,
-  withSection,
+  writeSections,
 } from "./revise.ts";
 import {
+  DRAFT_REVISION_SYSTEM,
+  draftRevisionPrompt,
+  draftRevisionRetryPrompt,
   REVISION_SYSTEM,
+  readDraftRevision,
   revisionComplaints,
   revisionPrompt,
 } from "./revision-prompt.ts";
-import { stripTags } from "./validator.ts";
-import { writeWorkspaceFile } from "./workspace-files.ts";
 
 /** What an assistant can't be given or hand in, refused before anything is printed or written. */
 export class AssistantRefusal extends Error {
@@ -148,28 +158,14 @@ export async function handIn(
     const { problems } = await checkDraft(workspaceDir);
     return { path: checked.path, sections: [], problems, retry };
   }
-  // From the end of the file back, so each target's place still holds.
-  let drafted = checked.text;
-  for (const s of [...toWrite].reverse()) {
-    drafted = withSection(drafted, s.target, s.text);
-  }
-  const unwritten = (path: string) => (err: Error) => {
-    throw new AssistantRefusal(
-      `Couldn't write ${path}, so nothing was handed in: ${err.message}`,
-    );
-  };
-  // The LLM prose file first, put back if the draft can't be written, so
-  // neither holds a hand-in the other doesn't.
-  await prose
-    .write(
-      toWrite.map((s) => [s.key, s.text]),
-      "assistant",
-    )
-    .catch(unwritten(prose.path));
-  await writeWorkspaceFile(checked.path, drafted).catch(async (err) => {
-    await prose.restore();
-    unwritten(checked.path)(err);
-  });
+  await writeSections(
+    checked,
+    prose,
+    toWrite,
+    "assistant",
+    AssistantRefusal,
+    "nothing was handed in",
+  );
   const written = await checkDraft(workspaceDir);
   return {
     path: checked.path,
@@ -181,38 +177,18 @@ export async function handIn(
 
 /**
  * Refuses the hand-in when a section it names, in draft order, has changed
- * since the tool last wrote it, tags aside: the LLM prose file's text for
- * this draft, or else the stat line `draft` writes. The draft doesn't record
- * the stakes it was made with, so a stat line made with today's stakes or
- * with none counts, as stakes added after the draft are no edit.
+ * since the tool last wrote it (`editedSections`).
  */
 function refuseEdited(
   checked: CheckedDraft,
   prose: DraftProse,
   sections: HandedSection[],
 ): void {
-  const { league, week, stakes, ranking } = checked;
-  const inProgress = ranking.meta.in_progress_week;
-  const builds = [
-    draftData(league, week, stakes, inProgress),
-    draftData(league, week, undefined, inProgress),
-  ];
-  const plain = (text: string) => stripTags(text).trim();
-  const edited = sections
-    .filter((s) => {
-      const wrote =
-        s.key === "intro" ? prose.intro || undefined : prose.blurbs[s.key];
-      const tool =
-        wrote !== undefined
-          ? [wrote]
-          : builds.map((data) =>
-              s.key === "intro"
-                ? data.intro
-                : (data.teams[s.key]?.statLine ?? ""),
-            );
-      return !tool.some((t) => plain(t) === plain(s.target.text));
-    })
-    .map((s) => s.target.what);
+  const edited = editedSections(
+    checked,
+    prose,
+    sections.map((s) => s.target),
+  ).map((t) => t.what);
   if (edited.length === 0) return;
   const one = edited.length === 1;
   throw new AssistantRefusal(
@@ -452,4 +428,145 @@ export async function assistantRevision(
     prose,
     by: "assistant",
   });
+}
+
+export interface AssistantDraftRevisionPromptOptions extends AssistantOptions {
+  /** What the pundit wants changed. */
+  instruction: string;
+  /** Ask for the sections the pundit edited too. */
+  force?: boolean;
+}
+
+/**
+ * The instructions and prompt the LLM provider would be sent for a revision
+ * of the whole latest draft, with lore as it is now, for an assistant to
+ * write one from. The sections the pundit edited are left out, unless
+ * `force`, with a warning naming them. No key is needed.
+ */
+export async function assistantDraftRevisionPrompt(
+  workspaceDir: string,
+  opts: AssistantDraftRevisionPromptOptions,
+): Promise<AssistantPrompt> {
+  const warn = warner(opts.onWarnings);
+  const { checked, names, persona } = await revisionDraft(workspaceDir, warn);
+  const prose = await llmProseFile(checked);
+  const { asked, edited } = draftSections(
+    checked,
+    persona,
+    prose.prose,
+    opts.force === true,
+  );
+  if (edited.length > 0) {
+    const them = edited.length === 1 ? "it" : "them";
+    warn([
+      `Left out of the prompt, as the pundit edited ${them} since the tool wrote ${them}: ${list(edited)}. Run it again with --force to include ${them}.`,
+    ]);
+  }
+  const sent = await checkedContext(checked, names, persona);
+  warn(sent.warnings);
+  return {
+    system: DRAFT_REVISION_SYSTEM,
+    prompt: draftRevisionPrompt(
+      sent.ctx,
+      draftRevisionRequest(checked, asked, opts.instruction),
+    ),
+  };
+}
+
+export interface AssistantDraftRevisionOptions
+  extends AssistantOptions,
+    Pick<DraftReviseOptions, "yes" | "confirm"> {
+  /** Write each section that fails the LLM gate anyway, as its best attempt. */
+  keep?: boolean;
+  /** Revise sections the pundit has edited since the tool wrote them too. */
+  force?: boolean;
+}
+
+/**
+ * How an assistant's revision of the whole draft ended, with the retry
+ * prompt for the sections that failed the LLM gate and weren't written: none
+ * with `keep`.
+ */
+export type AssistantDraftRevisionResult = Exclude<
+  DraftRevisionResult,
+  { outcome: "stopped" }
+> & { retry?: RetryPrompt };
+
+/**
+ * An assistant's reply to `revise draft --prompt`, in the hand-in's reply
+ * format, for the latest draft: read as strictly as a hand-in, each section
+ * through the LLM gate against lore as it is now and the draft's order, then
+ * every passing change shown and written, all or none, into the draft and
+ * into the LLM prose file as the assistant's. A section the reply doesn't
+ * name stays as it was, and one the pundit edited is left out, unless
+ * `force`. A failing section isn't written: the result has the retry prompt
+ * for it, unless `keep` writes its best attempt with a gate failure on each
+ * fault. A `{declined}` section writes nothing. No LLM provider is called, so
+ * nothing is spent and no LLM transcript is written.
+ */
+export async function assistantDraftRevision(
+  workspaceDir: string,
+  file: string,
+  opts: AssistantDraftRevisionOptions,
+): Promise<AssistantDraftRevisionResult> {
+  const warn = warner(opts.onWarnings);
+  const { checked, names, persona } = await revisionDraft(workspaceDir, warn);
+  const reply = await readReply(file, "nothing was revised");
+  const sent = await checkedContext(checked, names, persona);
+  warn(sent.warnings);
+  const declined = readDraftRevision(reply, []);
+  if ("declined" in declined) {
+    return { scope: "draft", outcome: "declined", reason: declined.declined };
+  }
+  const read = readHandIn(reply, checked, sent.ctx);
+  if ("faults" in read) {
+    throw new AssistantRefusal(
+      `${file} can't be read as a revision, so nothing was revised:\n${read.faults.join("\n")}`,
+    );
+  }
+  const prose = await llmProseFile(checked);
+  const named = [...read.sections].sort(
+    (a, b) => a.target.start - b.target.start,
+  );
+  const { asked: targets, edited } = leaveOutEdited(
+    checked,
+    prose.prose,
+    named.map((s) => s.target),
+    opts.force === true,
+    `${file} names`,
+  );
+  const { passed, failed } = gradedSections(
+    sent.ctx,
+    sent.names,
+    checked.order,
+    named
+      .filter((s) => targets.includes(s.target))
+      .map((s): [SectionKey, string] => [s.key, s.text]),
+  );
+  if (opts.keep) for (const f of failed) passed.set(f.key, f.text);
+  const retry =
+    failed.length > 0 && !opts.keep
+      ? {
+          system: DRAFT_REVISION_SYSTEM,
+          prompt: draftRevisionRetryPrompt(
+            sent.ctx,
+            draftRevisionRequest(checked, targets, undefined),
+            failed,
+          ),
+          what: targets
+            .filter((t) => failed.some((f) => f.key === t.section))
+            .map((t) => t.what),
+        }
+      : undefined;
+  const result = await confirmAndWriteDraft(workspaceDir, opts, {
+    checked,
+    prose,
+    by: "assistant",
+    asked: targets,
+    passed,
+    failed: opts.keep ? [] : failed,
+    edited,
+    ...(opts.keep && { kept: failed }),
+  });
+  return { ...result, ...(retry && { retry }) };
 }

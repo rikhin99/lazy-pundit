@@ -20,6 +20,8 @@ import {
 import { Command } from "@commander-js/extra-typings";
 import {
   AssistantRefusal,
+  assistantDraftRevision,
+  assistantDraftRevisionPrompt,
   assistantPrompt,
   assistantRevision,
   assistantRevisionPrompt,
@@ -38,6 +40,7 @@ import {
   type DoctorCheck,
   DraftExistsError,
   DraftRefusal,
+  type DraftRevision,
   defaultPunditName,
   defaultWorkspaceFolder,
   deleteTranscripts,
@@ -59,6 +62,7 @@ import {
   handIn,
   handleProblem,
   isRerunStep,
+  isWholeDraft,
   KEY_EXPLANATION,
   KEY_SKIPPED,
   LEAGUE_TYPE_CHOICES,
@@ -94,6 +98,7 @@ import {
   publishAll,
   punditNameProblem,
   type RerunStep,
+  type RetryPrompt,
   type RevisionChange,
   RevisionRefusal,
   refresh,
@@ -105,7 +110,8 @@ import {
   rerunPreselections,
   rerunStep,
   rerunStop,
-  revise,
+  reviseDraft,
+  reviseSection,
   SetupRefusal,
   STAKES_QUESTION,
   STATS_TABLE_SORTS,
@@ -342,14 +348,11 @@ program
           );
         }
         report(handed.problems);
-        const { retry } = handed;
-        if (retry) {
-          const failed = retry.what.length;
-          console.log(`\n${retry.system}\n\n${retry.prompt}`);
-          console.error(
-            `${MARKS.fail} ${failed} section${failed === 1 ? "" : "s"} failed the LLM gate, so ${failed === 1 ? "it wasn't" : "they weren't"} written: ${list(retry.what)}. Hand in the sections the prompt above asks for; after two retries, hand them in with --keep to write each one's best attempt.`,
+        if (handed.retry) {
+          printRetry(
+            handed.retry,
+            "Hand in the sections the prompt above asks for; after two retries, hand them in with --keep to write each one's best attempt.",
           );
-          process.exitCode = 1;
         }
         return;
       }
@@ -453,14 +456,143 @@ function printChange(change: RevisionChange): void {
   }
 }
 
+/**
+ * A revision of the whole draft: each change, then why its retries ended
+ * early, the sections left failing the check and those left out as edited.
+ */
+function printDraftRevision(revision: DraftRevision, decliner: string): void {
+  for (const change of revision.changes) printChange(change);
+  const { ended, failed, edited } = revision;
+  if (ended) {
+    // The stop's message can end in its own fix, so it stands alone.
+    console.log(
+      "stopped" in ended
+        ? `${ended.stopped}.\nThe retries stopped.`
+        : `${decliner} declined the retry: ${ended.declined}`,
+    );
+  }
+  if (failed.length > 0) {
+    console.log(
+      `Left as ${failed.length === 1 ? "it was" : "they were"}, failing the check:`,
+    );
+    for (const f of failed) {
+      console.log(`  ${f.what.charAt(0).toUpperCase()}${f.what.slice(1)}:`);
+      for (const c of f.complaints) console.log(`    - ${c}`);
+    }
+  }
+  if (edited.length > 0) {
+    const them = edited.length === 1 ? "it" : "them";
+    console.log(
+      `Left out, as you edited ${them} since the tool wrote ${them}: ${list(edited)}. Add --force to revise ${them} too.`,
+    );
+  }
+}
+
+/**
+ * The retry prompt for an assistant's sections that failed the LLM gate, then
+ * which they were and `next`, what the assistant does with it.
+ */
+function printRetry(retry: RetryPrompt, next: string): void {
+  const failed = retry.what.length;
+  console.log(`\n${retry.system}\n\n${retry.prompt}`);
+  console.error(
+    `${MARKS.fail} ${failed} section${failed === 1 ? "" : "s"} failed the LLM gate, so ${failed === 1 ? "it wasn't" : "they weren't"} written: ${list(retry.what)}. ${next}`,
+  );
+  process.exitCode = 1;
+}
+
+/** `revise draft`, by the LLM provider or, with `from`, an assistant. */
+async function reviseWholeDraft(
+  deps: Deps,
+  opts: {
+    instruction: () => string;
+    from?: string | undefined;
+    yes?: boolean | undefined;
+    keep?: boolean | undefined;
+    force?: boolean | undefined;
+  },
+): Promise<void> {
+  const decliner = opts.from === undefined ? "The LLM" : "The assistant";
+  const tty = process.stdin.isTTY && process.stdout.isTTY;
+  const answer = {
+    yes: opts.yes ?? false,
+    force: opts.force ?? false,
+    onWarnings: printWarnings,
+    ...(tty && {
+      confirm: (revision: DraftRevision) => {
+        printDraftRevision(revision, decliner);
+        const n = revision.changes.length;
+        return ask(
+          `Write ${n === 1 ? "this revision" : `these ${n} revisions`}? [y/N] `,
+          /^y(es)?$/i,
+        );
+      },
+    }),
+  };
+  const dir = await workspace(deps);
+  const handed =
+    opts.from === undefined
+      ? undefined
+      : await assistantDraftRevision(dir, opts.from, {
+          ...answer,
+          keep: opts.keep ?? false,
+        });
+  const result =
+    handed ??
+    (await reviseDraft(dir, deps, {
+      instruction: opts.instruction(),
+      ...answer,
+    }));
+  // A turned-down revision wrote nothing, so the retry's "other sections
+  // passed" wouldn't hold.
+  const retry = result.outcome === "rejected" ? undefined : handed?.retry;
+  if (result.outcome === "accepted") {
+    if (opts.yes) printDraftRevision(result, decliner);
+    const n = result.changes.length;
+    console.log(
+      `Revised ${n} section${n === 1 ? "" : "s"} in ${shown(result.path)}.`,
+    );
+    report(result.problems);
+  } else {
+    process.exitCode = 1;
+    if (result.outcome === "rejected") {
+      if (tty) console.log("Not revised; nothing was written.");
+      else {
+        printDraftRevision(result, decliner);
+        console.log(
+          "Not revised: with no terminal to ask in, nothing was written. Add --yes to write it.",
+        );
+      }
+    } else if (result.outcome === "unchanged") {
+      printDraftRevision(result, decliner);
+      console.log(
+        "No section passed the check with a change, so nothing was written.",
+      );
+    } else if (result.outcome === "declined") {
+      console.log(`${decliner} declined: ${result.reason}`);
+      console.log("Nothing was written.");
+    } else {
+      console.log(
+        `${result.message}.\nThe revision stopped, so the draft is unchanged.`,
+      );
+    }
+  }
+  if (retry) {
+    printRetry(
+      retry,
+      "Revise the sections the prompt above asks for and hand them in with revise draft --from; after two retries, add --keep to write each one's best attempt.",
+    );
+  }
+}
+
 program
   .command("revise")
   .description(
-    "Have the LLM revise one team's blurb, or the week intro, in the latest draft, following your instruction, through the same checks as a draft. Shows the change, and writes it only when you accept.",
+    "Have the LLM revise one team's blurb, the week intro, or the whole draft (the intro and every blurb, to one instruction) in the latest draft, following your instruction, through the same checks as a draft. Shows the change, and writes it only when you accept.",
   )
   .argument(
-    "<team|intro>",
-    "the team's name, a nickname, or its place in the draft; or intro, for the week intro",
+    "<team|intro|draft>",
+    "the team's name, a nickname, or its place in the draft; intro, for the week intro; or draft, for the intro and every blurb",
   )
   .argument(
     "[instruction]",
@@ -475,7 +607,16 @@ program
     "--from <file>",
     "Take an assistant's reply to revise --prompt through the same checks as the LLM's revision, then show the change and write it only when you accept.",
   )
+  .option(
+    "--keep",
+    "With draft --from: write each section that fails the LLM gate anyway, as its best attempt, with a gate failure on each fault.",
+  )
+  .option(
+    "--force",
+    "With draft: revise the sections you edited since the tool wrote them too.",
+  )
   .action(async (target, instruction, opts, cmd) => {
+    const whole = isWholeDraft(target);
     const refusal =
       opts.prompt && opts.from !== undefined
         ? "--prompt prints the revision prompt and --from hands in the reply, so use one or the other."
@@ -484,8 +625,12 @@ program
           : opts.from !== undefined && instruction !== undefined
             ? "--from hands in a revision the assistant already wrote, so it takes no instruction."
             : opts.prompt && instruction === undefined
-              ? 'revise --prompt needs an instruction: revise <team|intro> "<instruction>" --prompt.'
-              : undefined;
+              ? 'revise --prompt needs an instruction: revise <team|intro|draft> "<instruction>" --prompt.'
+              : (opts.keep || opts.force) && !whole
+                ? "--keep and --force are for revise draft, so they can't go with one team or the intro."
+                : opts.keep && opts.from === undefined
+                  ? "--keep writes an assistant's failing sections, so it goes with revise draft --from <file>."
+                  : undefined;
     if (refusal) {
       console.error(refusal);
       process.exitCode = 1;
@@ -496,6 +641,22 @@ program
     const said = () =>
       instruction ??
       cmd.error("error: missing required argument 'instruction'");
+    if (whole && opts.prompt) {
+      const { system, prompt } = await assistantDraftRevisionPrompt(
+        await workspace(deps),
+        {
+          instruction: said(),
+          force: opts.force ?? false,
+          onWarnings: printWarnings,
+        },
+      );
+      console.log(`${system}\n\n${prompt}`);
+      return;
+    }
+    if (whole) {
+      await reviseWholeDraft(deps, { ...opts, instruction: said });
+      return;
+    }
     if (opts.prompt) {
       const { system, prompt } = await assistantRevisionPrompt(
         await workspace(deps),
@@ -517,7 +678,7 @@ program
     };
     const result =
       opts.from === undefined
-        ? await revise(await workspace(deps), deps, {
+        ? await reviseSection(await workspace(deps), deps, {
             target,
             instruction: said(),
             ...answer,

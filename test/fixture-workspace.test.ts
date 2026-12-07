@@ -15,7 +15,7 @@ test("after fixture:workspace's lines, lazy-pundit runs the repo's CLI, not an i
   expect(run.stderr).toBe("");
   expect(run.stdout.split("\n").slice(0, 2)).toEqual([
     "function",
-    "Usage: lazy-pundit revise [options] <team|intro> [instruction]",
+    "Usage: lazy-pundit revise [options] <team|intro|draft> [instruction]",
   ]);
 });
 

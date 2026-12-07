@@ -30,9 +30,11 @@ import {
   frontMatter,
   newerSnapshot,
   patchingTransport,
+  plainReply,
   preseasonReplay,
   rankingsDir,
   statCorrection,
+  teamSection,
   WEEKS,
   week8Frozen,
   withFrontMatter,
@@ -571,6 +573,35 @@ test("revise --from prints a decline or a failing revision's complaints, fails a
   expect(await readFile(path, "utf8")).toBe(before);
 });
 
+test("revise draft --from writes the passing sections, lists the failing one and prints its retry prompt", async () => {
+  const { dir, deps } = await fearTheTurtle(8);
+  const { path } = await draft(dir, deps);
+  await writeFile(
+    join(dir, "reply.md"),
+    `${await plainReply({ leaveOut: "sleeper:9" })}\n\n## {team=sleeper:9}\nThe Hustle sit at [2-6]{ev=record}.\n`,
+  );
+
+  const turnedDown = await cli(dir, ["revise", "draft", "--from", "reply.md"]);
+  const { code, stdout, stderr } = await cli(dir, [
+    ...["revise", "draft", "--from", "reply.md", "--yes"],
+  ]);
+
+  // Nothing was written, so there's no retry to hand in beside the rest.
+  expect(turnedDown.stdout).not.toContain("## Sections to revise again");
+  expect(turnedDown.stderr).toBe("");
+  expect(code).toBe(1);
+  expect(stdout).toContain(
+    `Left as it was, failing the check:\n  Hail Mary Hustle's blurb:\n    - "2-6" (cites record): wrong, record is 1-7\nRevised 12 sections in pundits/rikhin/2025/week-08.md.\n`,
+  );
+  expect(stdout).toContain("## Sections to revise again");
+  expect(stderr).toContain(
+    "✗ 1 section failed the LLM gate, so it wasn't written: Hail Mary Hustle's blurb. Revise the sections the prompt above asks for and hand them in with revise draft --from; after two retries, add --keep to write each one's best attempt.\n",
+  );
+  expect(teamSection(await readFile(path, "utf8"), "sleeper:3")).toBe(
+    "Steady as ever this week.",
+  );
+});
+
 test.each([
   [
     ["1", "x", "--prompt", "--from", "r.md"],
@@ -586,9 +617,17 @@ test.each([
   ],
   [
     ["1", "--prompt"],
-    'revise --prompt needs an instruction: revise <team|intro> "<instruction>" --prompt.',
+    'revise --prompt needs an instruction: revise <team|intro|draft> "<instruction>" --prompt.',
   ],
   [["1"], "error: missing required argument 'instruction'"],
+  [
+    ["1", "x", "--force"],
+    "--keep and --force are for revise draft, so they can't go with one team or the intro.",
+  ],
+  [
+    ["draft", "x", "--keep"],
+    "--keep writes an assistant's failing sections, so it goes with revise draft --from <file>.",
+  ],
 ])("revise %j is refused, writing nothing", async (args, refusal) => {
   const { dir, deps } = await fearTheTurtle(8);
   const { path } = await draft(dir, deps);

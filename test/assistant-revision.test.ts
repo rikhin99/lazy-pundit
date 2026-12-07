@@ -11,6 +11,7 @@ import {
 } from "../src/index.ts";
 import { parseLlmProseFile } from "../src/llm-prose-file.ts";
 import { scriptedLlm } from "./support/llm.ts";
+import { draftedWeek8, KEY, replyFile } from "./support/revision.ts";
 import {
   draftAndProse,
   fearTheTurtle,
@@ -21,23 +22,8 @@ import {
   writePersona,
 } from "./support/workspace.ts";
 
-const KEY = "sk-ant-api03-test-key";
 const BENCH_MOB = "sleeper:3";
 const HUSTLE = "sleeper:9";
-
-/** Fear The Turtle week 8 drafted with no key on the standings method: Bench Mob 1st. */
-async function drafted() {
-  const ws = await onStandings(8);
-  const { path } = await draft(ws.dir, ws.deps);
-  return { ...ws, path };
-}
-
-/** Writes an assistant's reply beside the workspace and gives its path. */
-async function reply(dir: string, text: string): Promise<string> {
-  const file = join(dir, "reply.md");
-  await writeFile(file, text);
-  return file;
-}
 
 describe("revise --prompt", () => {
   test.each([
@@ -46,7 +32,7 @@ describe("revise --prompt", () => {
   ])(
     "for %s prints the revision instructions and prompt the provider path sends",
     async (target, instruction) => {
-      const ws = await drafted();
+      const ws = await draftedWeek8();
       const llm = scriptedLlm("## {declined}\nNo.");
       ws.deps.llm = llm;
       ws.deps.env.anthropicApiKey = KEY;
@@ -63,7 +49,7 @@ describe("revise --prompt", () => {
   );
 
   test("gives each team's place, move and group", async () => {
-    const ws = await drafted();
+    const ws = await draftedWeek8();
 
     const { prompt } = await assistantRevisionPrompt(ws.dir, {
       target: "1",
@@ -81,7 +67,7 @@ describe("revise --prompt", () => {
 
 describe("revise --from", () => {
   test("an accepted revision replaces that blurb and is the assistant's in the LLM prose file, beside the provider's, with no spend and no transcript", async () => {
-    const ws = await drafted();
+    const ws = await draftedWeek8();
     const byProvider = "The Hustle sit at [1-7]{ev=record}.";
     ws.deps.llm = scriptedLlm(`## {team=${HUSTLE}}\n${byProvider}`);
     ws.deps.env.anthropicApiKey = KEY;
@@ -97,7 +83,7 @@ describe("revise --from", () => {
     });
     const before = await draftAndProse(ws.path);
     const revised = "Bench Mob keep rolling at [7-1]{ev=record}.";
-    const file = await reply(ws.dir, `## {team=${BENCH_MOB}}\n${revised}`);
+    const file = await replyFile(ws.dir, `## {team=${BENCH_MOB}}\n${revised}`);
 
     const result = await assistantRevision(ws.dir, file, {
       target: "Bench Mob",
@@ -129,9 +115,9 @@ describe("revise --from", () => {
   ])(
     "%s leaves the draft and the LLM prose file byte for byte",
     async (_, opts) => {
-      const ws = await drafted();
+      const ws = await draftedWeek8();
       const before = await draftAndProse(ws.path);
-      const file = await reply(
+      const file = await replyFile(
         ws.dir,
         `## {team=${BENCH_MOB}}\nBench Mob keep rolling at [7-1]{ev=record}.`,
       );
@@ -152,9 +138,9 @@ describe("revise --from", () => {
   );
 
   test("a {declined} reply writes nothing and gives the reason", async () => {
-    const ws = await drafted();
+    const ws = await draftedWeek8();
     const before = await draftAndProse(ws.path);
-    const file = await reply(
+    const file = await replyFile(
       ws.dir,
       "## {declined}\nThe evidence has no yards per catch.",
     );
@@ -173,9 +159,9 @@ describe("revise --from", () => {
   });
 
   test("a reply failing the gate is discarded with its complaints, at once", async () => {
-    const ws = await drafted();
+    const ws = await draftedWeek8();
     const before = await draftAndProse(ws.path);
-    const file = await reply(
+    const file = await replyFile(
       ws.dir,
       `## {team=${HUSTLE}}\nThe Hustle sit at [2-6]{ev=record}.`,
     );
@@ -194,13 +180,13 @@ describe("revise --from", () => {
   });
 
   test("a place claim is checked against the order the draft stands in", async () => {
-    const ws = await drafted();
+    const ws = await draftedWeek8();
     const claim = "[Takes over #1]{ev=place} and means it.";
-    const first = await reply(ws.dir, `## {team=${BENCH_MOB}}\n${claim}`);
+    const first = await replyFile(ws.dir, `## {team=${BENCH_MOB}}\n${claim}`);
     const firstResult = await assistantRevision(ws.dir, first, {
       target: "Bench Mob",
     });
-    const second = await reply(ws.dir, `## {team=sleeper:11}\n${claim}`);
+    const second = await replyFile(ws.dir, `## {team=sleeper:11}\n${claim}`);
     const secondResult = await assistantRevision(ws.dir, second, {
       target: "Bye Bye Bea",
     });
@@ -214,9 +200,9 @@ describe("revise --from", () => {
   });
 
   test("a draft saved while the pundit was deciding is left as it is", async () => {
-    const ws = await drafted();
+    const ws = await draftedWeek8();
     const edited = `${await readFile(ws.path, "utf8")}\n`;
-    const file = await reply(
+    const file = await replyFile(
       ws.dir,
       `## {team=${BENCH_MOB}}\nBench Mob keep rolling at [7-1]{ev=record}.`,
     );
@@ -239,7 +225,7 @@ describe("revise --from", () => {
   });
 
   test("a reply file that isn't there is refused before anything is written", async () => {
-    const ws = await drafted();
+    const ws = await draftedWeek8();
     const before = await draftAndProse(ws.path);
     const file = join(ws.dir, "missing.md");
 
@@ -262,7 +248,7 @@ describe("revise --prompt and --from refuse as revise does", () => {
     [
       "--from",
       async (dir: string, target: string) =>
-        assistantRevision(dir, await reply(dir, "## {declined}\nNo."), {
+        assistantRevision(dir, await replyFile(dir, "## {declined}\nNo."), {
           target,
           yes: true,
         }),
@@ -270,7 +256,7 @@ describe("revise --prompt and --from refuse as revise does", () => {
   ] as const;
 
   test.each(ways)("%s, with a {local} lore entry", async (_, run) => {
-    const ws = await drafted();
+    const ws = await draftedWeek8();
     await writeLore(ws.dir, "## League\n- A secret {local}\n");
     const before = await draftAndProse(ws.path);
 
@@ -293,7 +279,7 @@ describe("revise --prompt and --from refuse as revise does", () => {
   });
 
   test.each(ways)("%s, with a target matching two teams", async (_, run) => {
-    const ws = await drafted();
+    const ws = await draftedWeek8();
     const workspace = join(ws.dir, "workspace.md");
     const text = await readFile(workspace, "utf8");
     await writeFile(
@@ -335,7 +321,7 @@ describe("revise --prompt and --from refuse as revise does", () => {
   );
 
   test.each(ways)("%s, with a target no team matches", async (_, run) => {
-    const ws = await drafted();
+    const ws = await draftedWeek8();
 
     await expect(run(ws.dir, "13")).rejects.toThrow(
       new RevisionRefusal(
@@ -347,7 +333,7 @@ describe("revise --prompt and --from refuse as revise does", () => {
   test.each(ways)(
     "%s, for the intro when the draft has none",
     async (_, run) => {
-      const ws = await drafted();
+      const ws = await draftedWeek8();
       const text = await readFile(ws.path, "utf8");
       await writeFile(ws.path, text.replace(/## Intro \{intro\}\n[^#]*/, ""));
 

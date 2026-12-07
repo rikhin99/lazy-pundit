@@ -10,7 +10,8 @@ import {
   stats,
 } from "../src/index.ts";
 import { parseLlmProseFile } from "../src/llm-prose-file.ts";
-import { type Scripted, scriptedLlm } from "./support/llm.ts";
+import type { Scripted } from "./support/llm.ts";
+import { draftedWeek8, KEY, withKey } from "./support/revision.ts";
 import {
   atWeek,
   draftAndProse,
@@ -28,26 +29,13 @@ import {
   writePersona,
 } from "./support/workspace.ts";
 
-const KEY = "sk-ant-api03-test-key";
 const BENCH_MOB = "sleeper:3";
 const HUSTLE = "sleeper:9";
 
-/**
- * Fear The Turtle week 8 drafted with no key (stat lines), on the standings
- * method so Bench Mob is 1st and Bye Bye Bea 2nd, then given a key and a
- * scripted LLM for the revision.
- */
+/** `draftedWeek8`, then given a key and a scripted LLM for the revision. */
 async function drafted(...replies: Scripted[]) {
-  const ws = await onStandings(8);
-  const { path } = await draft(ws.dir, ws.deps);
-  return { ...(await withKey(ws.deps, ...replies)), ...ws, path };
-}
-
-async function withKey(deps: Deps, ...replies: Scripted[]) {
-  const llm = scriptedLlm(...replies);
-  deps.llm = llm;
-  deps.env.anthropicApiKey = KEY;
-  return { llm };
+  const ws = await draftedWeek8();
+  return { ...(await withKey(ws.deps, ...replies)), ...ws };
 }
 
 const yes = { yes: true };
