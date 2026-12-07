@@ -67,4 +67,10 @@ Done when the subagent's report accounts for every open ticket, and the main ses
 
 ## 4. Measure
 
-Run `/context` and compare it with the 150k smart zone, run `npm run trace` for where the context went, then run `/retro`. A retro item that adds or changes a script or a check is filed as a ticket and built in a fresh session, where it gets its own review, unless the session is under 100k; a doc line is written here. The user pushes `main` (`! git push origin main`); `git push` is blocked for agents. After the push, run `gh run watch` (or `gh run list --limit 1` once it's done) and report the CI result.
+Run `/context` and compare it with the 150k smart zone, run `npm run trace` for where the context went, then run `/retro`. Give each retro item one verdict, with its reason, and act on it unless the maintainer overrides:
+
+- **Here**, the default when it fits: a doc line, a memory edit, or a code fix of a few edits with its test seen red, while the session is under 130k. A new script, hook or check is done here only under 100k, where the session still has room to review it.
+- **Watch**: a first slip that a hook or review already caught, or a cost under about 2k a ticket. Add it to the watch list in the `ticket-size-check` memory with the condition to act on (a second time, a third copy, a named ticket). A met watch item gets Here or Ticket at that retro.
+- **Ticket**, only when strongly recommended: the fix needs its own review or design (a new script, hook or check past 100k, or about 15k of work), or the slip reached CI, the sweep or a tester. Say why it can't be Here, and check the open tickets first: an item an open ticket covers goes on that ticket as a note, not a new one.
+
+The user pushes `main` (`! git push origin main`); `git push` is blocked for agents. After the push, run `gh run watch` (or `gh run list --limit 1` once it's done) and report the CI result.
