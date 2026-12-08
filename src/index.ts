@@ -172,6 +172,12 @@ export { bestLineupPoints } from "./lineup.ts";
 export { GATE_RETRIES } from "./llm-gate.ts";
 export type { LeagueType } from "./lore.ts";
 export {
+  type MovedOrderTeam,
+  MoveRefusal,
+  type MoveResult,
+  move,
+} from "./move.ts";
+export {
   type Persona,
   type PersonaRecord,
   PRESETS,

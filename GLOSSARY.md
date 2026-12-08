@@ -548,7 +548,7 @@ A league `publish --all` leaves out because publishing it would ask first: it ha
 What publishing a week-0 draft prints before anything is asked or written: the no-starting-order flag, and the teams with no blurb. It's a note, never a question, so a preseason ranking asks nothing a later week wouldn't.
 
 **Moved team**:
-A team the pundit has placed somewhere other than its starting place. It's listed as a soft problem with both places, so the pundit sees their edits at a glance.
+A team the pundit has placed somewhere other than its starting place, by moving its section by hand or with `lazy-pundit move`, which moves one team's section to a place and leaves the rest of the draft as it was. It's listed as a soft problem with both places, so the pundit sees their edits at a glance.
 
 **Eval harness**:
 The builder's own measure of LLM prose quality, run on prepared leagues rather than on any pundit's real weeks. It looks for what the validator can't see by design, such as untagged superlatives or invented facts, and decides which model is the default. Pundits never run it.

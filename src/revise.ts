@@ -917,7 +917,10 @@ function targetOf(
 ): Target {
   const file = `${checked.stem}.md`;
   if (target.trim().toLowerCase() !== "intro") {
-    return teamTarget(checked, targetEntry(checked, names, target));
+    return teamTarget(
+      checked,
+      targetEntry(checked, names, target, RevisionRefusal),
+    );
   }
   if (!persona.intro) {
     throw new RevisionRefusal(
@@ -968,19 +971,20 @@ export function introTarget(checked: CheckedDraft): Target | undefined {
 /**
  * The team section the target names: a place in the draft's order, or a
  * team's current name or nickname (its manager's display name included),
- * in any case. None, or two teams, is refused.
+ * in any case. None, or two teams, is refused with `Refusal`.
  */
-function targetEntry(
+export function targetEntry(
   checked: CheckedDraft,
   names: ValidatorNames,
   target: string,
+  Refusal: new (message: string) => Error,
 ): TeamEntry {
   const teams = checked.ranking.entries.filter(
     (e): e is TeamEntry => e.kind === "team",
   );
   const wanted = target.trim();
   const file = `${checked.stem}.md`;
-  const none = new RevisionRefusal(
+  const none = new Refusal(
     `No team in ${file} matches "${target}": use a team's name, a nickname or its place, 1 to ${teams.length}.`,
   );
   if (/^\d+$/.test(wanted)) {
@@ -999,7 +1003,7 @@ function targetEntry(
   if (more.length > 0) {
     const teamName = (id: string) =>
       checked.league.teams.find((t) => t.id === id)?.name ?? id;
-    throw new RevisionRefusal(
+    throw new Refusal(
       `"${target}" matches ${hits.length} teams in ${file}: ${list(hits.map((e) => teamName(e.team)))}. Name one by its team name or place.`,
     );
   }

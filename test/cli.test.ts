@@ -22,6 +22,7 @@ import {
   statsTable,
 } from "../src/index.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
+import { draftedWeek8 } from "./support/revision.ts";
 import {
   draftAndProse,
   FEAR_THE_TURTLE_ID,
@@ -1421,6 +1422,59 @@ test("--help lists table", async () => {
   const { stdout } = await cli(tmpdir(), ["--help"]);
 
   expect(stdout).toMatch(/^ {2}table .*Stats table/m);
+});
+
+test("--help lists move", async () => {
+  const { stdout } = await cli(tmpdir(), ["--help"]);
+
+  expect(stdout).toMatch(/^ {2}move <team> <place> +Move a team's section/m);
+});
+
+test("move prints the new order, the moved team marked with its starting place, and points to check", async () => {
+  const { dir } = await draftedWeek8();
+
+  const { code, stdout, stderr } = await cli(dir, ["move", "7", "1"]);
+
+  expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+  expect(stdout).toBe(
+    [
+      "Moved Tank Brigade to 1 in week-08.md:",
+      "   1  Tank Brigade  ← moved (starting place 7)",
+      "   2  Bench Mob",
+      "   3  Bye Bye Bea",
+      "   4  Red Zone Rascals",
+      "   5  Frank's FAAB Fund",
+      "   6  Snap Judgement",
+      "   7  Gus Bus",
+      "   8  Wendy's Wire",
+      "   9  Baron Von Trade",
+      "  10  Kim Possible Kicks",
+      "  11  Pylon Patrol",
+      "  12  Hail Mary Hustle",
+      "Run lazy-pundit check to see the draft's problems.",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("move to the team's own place says so and exits 0; an unknown team fails", async () => {
+  const { dir, path } = await draftedWeek8();
+  const before = await readFile(path, "utf8");
+
+  const same = await cli(dir, ["move", "Bench Mob", "1"]);
+  const unknown = await cli(dir, ["move", "Bench Mobb", "2"]);
+
+  expect(same).toEqual({
+    code: 0,
+    stdout:
+      "Bench Mob is already at 1 in week-08.md, so nothing was written.\n",
+    stderr: "",
+  });
+  expect(unknown.code).toBe(1);
+  expect(unknown.stderr).toBe(
+    'No team in week-08.md matches "Bench Mobb": use a team\'s name, a nickname or its place, 1 to 12.\n',
+  );
+  expect(await readFile(path, "utf8")).toBe(before);
 });
 
 /** The version in package.json, read from its text as a tester would. */

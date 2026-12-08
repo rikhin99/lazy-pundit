@@ -74,6 +74,8 @@ import {
   list,
   type ManagerHandle,
   METHOD_CHOICES,
+  MoveRefusal,
+  move,
   nicknamesOf,
   nicknamesProblem,
   operatorSteps,
@@ -720,6 +722,34 @@ program
           : "The revision failed the check, so it was discarded and the draft is unchanged:",
     );
     for (const c of result.complaints) console.log(`  - ${c}`);
+  });
+
+program
+  .command("move")
+  .description(
+    "Move a team's section, heading and blurb together, to another place in the latest draft. Group headings stay before the same places.",
+  )
+  .argument("<team>", "the team's name, a nickname, or its place in the draft")
+  .argument("<place>", "the place to move it to, 1 to the number of teams")
+  .action(async (team: string, place: string) => {
+    const result = await move(await workspace(systemDeps()), team, place);
+    printWarnings(result.warnings);
+    if (!result.written) {
+      console.log(
+        `${result.name} is already at ${result.place} in ${result.file}, so nothing was written.`,
+      );
+      return;
+    }
+    console.log(`Moved ${result.name} to ${result.place} in ${result.file}:`);
+    result.order.forEach((t, i) => {
+      const start =
+        t.startingPlace === undefined
+          ? ""
+          : ` (starting place ${t.startingPlace})`;
+      const mark = t.team === result.team ? `  ← moved${start}` : "";
+      console.log(`${String(i + 1).padStart(4)}  ${t.name}${mark}`);
+    });
+    console.log("Run lazy-pundit check to see the draft's problems.");
   });
 
 program
@@ -1750,6 +1780,7 @@ try {
     err instanceof DraftRefusal ||
     err instanceof AssistantRefusal ||
     err instanceof RevisionRefusal ||
+    err instanceof MoveRefusal ||
     err instanceof FetchError ||
     err instanceof PublishWriteError ||
     err instanceof SetupRefusal ||

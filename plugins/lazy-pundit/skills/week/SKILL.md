@@ -50,9 +50,29 @@ When `prompt` or `draft --from` refuses instead (exit 1, nothing written):
 
 Run `lazy-pundit check` (`--league <slug>` each, or `--all`). Then stop and show the operator, per league: the draft's path (`pundits/<pundit>/<season>/week-NN.md` in the workspace), the order, the intro, and the problems, hard (`✗`) first. A hard problem would put something false in front of the league. Point out a soft one worth a look, such as a moved team or a lore repeat.
 
-The operator may now edit the draft, add lore (the `lore` skill) or have a blurb revised (the `revise` skill). Run `check` again after any of those.
+The operator may now edit the draft, add lore (the `lore` skill) or have a blurb revised (the `revise` skill). Run `check` again after any of those. Then offer a review (step 5) of each league's order and blurbs.
 
-## 5. Publish, after the go-ahead
+## 5. Review the order and blurbs
+
+When the operator takes the offer, or asks you to review the drafts ("check each of them and make any updates to the order or blurbs"), go through the leagues one at a time:
+
+1. Run `lazy-pundit table --league <slug>` (piped, it prints) and read the draft.
+2. Propose, as one list:
+   - **Moves**: each with the team, its place now, the new place, and a reason from the data: `table`'s power score, standings rank or all-play record, this week's result, a streak. Never from taste alone.
+   - **Blurb fixes**: each with the team (or the intro), what's wrong, and the instruction you'd give `revise`.
+   - **A punch-up**, only when the operator asked for one or every blurb has the same fault: one instruction for the whole draft ("make every blurb livelier"), through `revise draft`.
+
+   When nothing is worth changing, say "no changes" for that league rather than inventing some.
+3. Get one go-ahead for the league's list. The operator may drop items; apply only what's left.
+4. Apply, in this order:
+   - Each move: `lazy-pundit move <team> <place> --league <slug>`. Name the team by its name or place as `table` shows it now, since each move shifts the places after it. A move goes first, so every place a revision cites matches the final order.
+   - Each blurb fix: the `revise` skill's assistant path for that team or `intro` (`--prompt`, then `--from`, then `--from --yes` after the operator's yes to the change it shows).
+   - A punch-up: the `revise` skill with `draft` as its target, the same way. It leaves out sections the operator edited and names them; pass `--force` only after the operator's go-ahead for those.
+
+   Never edit `week-NN.md` yourself: moving or rewriting a section goes through `move` and `revise`.
+5. Run `lazy-pundit check --league <slug>` again and show what changed: the new order, each moved team (`check` lists it as a soft problem with its starting place and its place now), and any problem a revision added or cleared.
+
+## 6. Publish, after the go-ahead
 
 Publish nothing until the operator says to.
 
