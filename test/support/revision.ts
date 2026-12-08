@@ -2,9 +2,9 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Deps, draft } from "../../src/index.ts";
 import { type Scripted, scriptedLlm } from "./llm.ts";
-import { onStandings } from "./workspace.ts";
+import { fearTheTurtle, onStandings } from "./workspace.ts";
 
-/** The Anthropic key a revision by the LLM provider is given. */
+/** The Anthropic key a draft or revision by the LLM provider is given. */
 export const KEY = "sk-ant-api03-test-key";
 
 /**
@@ -17,12 +17,24 @@ export async function draftedWeek8() {
   return { ...ws, path };
 }
 
-/** Gives `deps` a key and an LLM answering from `replies`, for a revision. */
+/** Gives `deps` a key and an LLM answering from `replies`, for a draft or revision. */
 export async function withKey(deps: Deps, ...replies: Scripted[]) {
   const llm = scriptedLlm(...replies);
   deps.llm = llm;
   deps.env.anthropicApiKey = KEY;
   return { llm };
+}
+
+/** `draftedWeek8`, then given a key and a scripted LLM for the revision. */
+export async function draftedWithKey(...replies: Scripted[]) {
+  const ws = await draftedWeek8();
+  return { ...ws, ...(await withKey(ws.deps, ...replies)) };
+}
+
+/** Fear The Turtle week 8 with an Anthropic key and a scripted LLM. */
+export async function withLlm(...replies: Scripted[]) {
+  const ws = await fearTheTurtle(8);
+  return { ...ws, ...(await withKey(ws.deps, ...replies)) };
 }
 
 /** Writes an assistant's reply beside the workspace and gives its path. */

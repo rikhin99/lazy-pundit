@@ -11,8 +11,7 @@ import {
   revise,
 } from "../src/index.ts";
 import { parseLlmProseFile } from "../src/llm-prose-file.ts";
-import type { Scripted } from "./support/llm.ts";
-import { draftedWeek8, replyFile, withKey } from "./support/revision.ts";
+import { draftedWeek8, draftedWithKey, replyFile } from "./support/revision.ts";
 import {
   committed,
   draftAndProse,
@@ -32,12 +31,6 @@ const WRONG_HUSTLE = `## {team=${HUSTLE}}\nThe Hustle sit at [2-6]{ev=record}.`;
 const RIGHT_HUSTLE = "The Hustle sit at [1-7]{ev=record}.";
 const WRONG_RECORD = '"2-6" (cites record): wrong, record is 1-7';
 const ASK = { target: "draft", instruction: INSTRUCTION };
-
-/** Week 8 drafted with stat lines, then a key and a scripted LLM for the revision. */
-async function drafted(...replies: Scripted[]) {
-  const ws = await draftedWeek8();
-  return { ...(await withKey(ws.deps, ...replies)), ...ws };
-}
 
 /** `plainReply`, with Hail Mary Hustle's section failing the gate. */
 async function failingHustle(): Promise<string> {
@@ -82,7 +75,7 @@ describe("revise draft by the LLM provider", () => {
     // Before revise draft, `draft` was read as a team's name and refused:
     // `No team in week-08.md matches "draft": use a team's name, a nickname
     // or its place, 1 to 12.`
-    const { dir, deps, path, llm } = await drafted(await plainReply());
+    const { dir, deps, path, llm } = await draftedWithKey(await plainReply());
 
     const result = await revise(dir, deps, { ...ASK, yes: true });
 
@@ -111,7 +104,7 @@ describe("revise draft by the LLM provider", () => {
   });
 
   test("`draft` in any case means the whole draft, even with a team nicknamed Draft", async () => {
-    const { dir, deps, llm } = await drafted(await plainReply());
+    const { dir, deps, llm } = await draftedWithKey(await plainReply());
     await writeLore(dir, `## {team=${HUSTLE}}\nnicknames: Draft\n`);
 
     const result = await revise(dir, deps, {
@@ -125,7 +118,7 @@ describe("revise draft by the LLM provider", () => {
   });
 
   test("a section failing the gate is retried alone, and its retry is written with the rest", async () => {
-    const { dir, deps, path, llm } = await drafted(
+    const { dir, deps, path, llm } = await draftedWithKey(
       await failingHustle(),
       `## {team=${HUSTLE}}\n${RIGHT_HUSTLE}`,
     );
@@ -147,7 +140,7 @@ describe("revise draft by the LLM provider", () => {
   });
 
   test("a section still failing after the retries keeps its text and is listed with its failures; the rest are written", async () => {
-    const { dir, deps, path, llm } = await drafted(
+    const { dir, deps, path, llm } = await draftedWithKey(
       await failingHustle(),
       WRONG_HUSTLE,
     );
@@ -181,7 +174,10 @@ describe("revise draft by the LLM provider", () => {
   ])(
     "%s on a retry ends the retries, and the sections that passed are still written",
     async (_, retry, ended) => {
-      const { dir, deps, path } = await drafted(await failingHustle(), retry);
+      const { dir, deps, path } = await draftedWithKey(
+        await failingHustle(),
+        retry,
+      );
 
       const result = await revise(dir, deps, { ...ASK, yes: true });
 
@@ -195,7 +191,7 @@ describe("revise draft by the LLM provider", () => {
   );
 
   test("a declined reply writes nothing and gives the reason", async () => {
-    const { dir, deps, path } = await drafted(
+    const { dir, deps, path } = await draftedWithKey(
       "## {declined}\nThe evidence has no yards per catch.",
     );
     const before = await draftAndProse(path);
@@ -211,7 +207,7 @@ describe("revise draft by the LLM provider", () => {
   });
 
   test("a stop on the first call writes nothing", async () => {
-    const { dir, deps, path } = await drafted(
+    const { dir, deps, path } = await draftedWithKey(
       new LlmError("provider", "Anthropic answered 529: Overloaded"),
     );
     const before = await draftAndProse(path);
@@ -223,7 +219,7 @@ describe("revise draft by the LLM provider", () => {
   });
 
   test("a section the pundit edited is left out of the request and named; with --force it's revised too", async () => {
-    const { dir, deps, path, llm } = await drafted(await plainReply());
+    const { dir, deps, path, llm } = await draftedWithKey(await plainReply());
     await editBenchMob(path);
 
     const left = await revise(dir, deps, { ...ASK, yes: true });
@@ -248,7 +244,7 @@ describe("revise draft by the LLM provider", () => {
   });
 
   test("a draft whose every section the pundit edited is refused before any call", async () => {
-    const { dir, deps, path, llm } = await drafted(await plainReply());
+    const { dir, deps, path, llm } = await draftedWithKey(await plainReply());
     let text = (await draftAndProse(path)).draft;
     text = text.replace(introOf(text), "Mine.");
     for (const id of await teamIds()) {
@@ -265,7 +261,7 @@ describe("revise draft by the LLM provider", () => {
   });
 
   test("answering no writes nothing; answering yes writes every passing change", async () => {
-    const { dir, deps, path } = await drafted(await plainReply());
+    const { dir, deps, path } = await draftedWithKey(await plainReply());
     const before = await draftAndProse(path);
     const asked: DraftRevision[] = [];
 
@@ -293,7 +289,7 @@ describe("revise draft by the LLM provider", () => {
   });
 
   test("a draft saved while the pundit was deciding is left as it is", async () => {
-    const { dir, deps, path } = await drafted(await plainReply());
+    const { dir, deps, path } = await draftedWithKey(await plainReply());
     let saved = "";
 
     const revising = revise(dir, deps, {
@@ -321,7 +317,7 @@ describe("revise draft by the LLM provider", () => {
 
 describe("revise draft by an assistant", () => {
   test("--prompt prints the instructions and prompt the provider is sent, holding the instruction and every section", async () => {
-    const { dir, deps, llm } = await drafted("## {declined}\nNo.");
+    const { dir, deps, llm } = await draftedWithKey("## {declined}\nNo.");
     await revise(dir, deps, ASK);
 
     const printed = await assistantDraftRevisionPrompt(dir, {

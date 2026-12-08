@@ -19,7 +19,7 @@ import {
   readManifest,
   requestKey,
 } from "../src/index.ts";
-import type { Json } from "./support/workspace.ts";
+import { type Json, wholeWord } from "./support/workspace.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const DENYLIST = join(ROOT, "fixtures", "denylist.txt");
@@ -299,12 +299,6 @@ describe.each(SETS)("scrubbing the full raw $name (local only)", (set) => {
     },
   );
 });
-
-/** Matches `name` as a whole word, ignoring case, so "Al" doesn't hit "total". */
-function wholeWord(name: string): RegExp {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu");
-}
 
 /**
  * The identifying strings in the raw league payload, read straight from the

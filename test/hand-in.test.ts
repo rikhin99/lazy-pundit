@@ -4,7 +4,6 @@ import { describe, expect, test } from "vitest";
 import {
   assistantPrompt,
   draft,
-  draftData,
   handIn,
   type LlmRequest,
   revise,
@@ -12,12 +11,12 @@ import {
 import { parseLlmProseFile } from "../src/llm-prose-file.ts";
 import { scriptedLlm } from "./support/llm.ts";
 import {
-  committed,
   fearTheTurtle,
   highScore,
   introOf,
   llmProsePath,
   preseasonDraft,
+  week8Reply,
   withoutReminder,
   writeLeagueFile,
   writeLore,
@@ -75,17 +74,6 @@ describe("prompt", () => {
 });
 
 const HUSTLE = "sleeper:9";
-
-/** A reply in the format the prompt asks for, every claim a checked stat line's. */
-async function week8Reply(): Promise<string> {
-  const data = draftData(await committed(8), 8);
-  return [
-    `## {intro}\nWhat a week. ${data.intro}`,
-    ...Object.entries(data.teams).map(
-      ([id, t]) => `## {team=${id}}\nSteady as ever. ${t.statLine}`,
-    ),
-  ].join("\n\n");
-}
 
 /** A no-key week 8 draft and a file to hand in holding `reply`. */
 async function drafted(reply: string) {

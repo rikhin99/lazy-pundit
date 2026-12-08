@@ -12,6 +12,7 @@ import {
   readManifest,
 } from "../src/index.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
+import { wholeWord } from "./support/workspace.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const FIXTURES = join(ROOT, "fixtures", "sleeper", "fear-the-turtle-2025");
@@ -190,12 +191,6 @@ describe.skipIf(!hasRaw)("scrubbing the full raw fixtures (local only)", () => {
     expect(found).toEqual([]);
   });
 });
-
-/** Matches `name` as a whole word, ignoring case, so "Al" doesn't hit "total". */
-function wholeWord(name: string): RegExp {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu");
-}
 
 /** The identifying strings in the raw payloads, read straight from the files. */
 async function realIdentifiers(rawDir: string): Promise<string[]> {

@@ -10,24 +10,13 @@ import {
   LlmError,
   type LlmReply,
 } from "../src/index.ts";
-import { type Scripted, scriptedLlm } from "./support/llm.ts";
+import { KEY, withLlm } from "./support/revision.ts";
 import {
   committed,
   fearTheTurtle,
   fixedClock,
   withoutReminder,
 } from "./support/workspace.ts";
-
-const KEY = "sk-ant-api03-test-key";
-
-/** Fear The Turtle week 8 with an Anthropic key and a scripted LLM. */
-async function withLlm(...replies: Scripted[]) {
-  const ws = await fearTheTurtle(8);
-  const llm = scriptedLlm(...replies);
-  ws.deps.llm = llm;
-  ws.deps.env.anthropicApiKey = KEY;
-  return { ...ws, llm };
-}
 
 /** Week 8's draft as stat lines alone: the intro and each team's stat line. */
 async function expectStatLines(path: string) {

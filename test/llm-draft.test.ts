@@ -4,43 +4,19 @@ import { describe, expect, test } from "vitest";
 import {
   type ClaimStatus,
   draft,
-  draftData,
   type LlmRequest,
   publish,
   saveCredentials,
 } from "../src/index.ts";
 import { scriptedLlm } from "./support/llm.ts";
+import { KEY, withLlm } from "./support/revision.ts";
 import {
   atWeek,
   committed,
   fearTheTurtle,
+  week8Reply,
   withoutReminder,
 } from "./support/workspace.ts";
-
-const KEY = "sk-ant-api03-test-key";
-
-/**
- * A reply in the format the prompt asks for: the intro, then a blurb per
- * team, each made from the team's checked stat line so every claim verifies.
- */
-async function week8Reply(): Promise<string> {
-  const data = draftData(await committed(8), 8);
-  return [
-    `## {intro}\nWhat a week. ${data.intro}`,
-    ...Object.entries(data.teams).map(
-      ([id, t]) => `## {team=${id}}\nSteady as ever. ${t.statLine}`,
-    ),
-  ].join("\n\n");
-}
-
-/** Fear The Turtle week 8 with an Anthropic key and a scripted LLM. */
-async function withLlm(...replies: (string | ((r: LlmRequest) => string))[]) {
-  const ws = await fearTheTurtle(8);
-  const llm = scriptedLlm(...replies);
-  ws.deps.llm = llm;
-  ws.deps.env.anthropicApiKey = KEY;
-  return { ...ws, llm };
-}
 
 describe("draft with an Anthropic key", () => {
   test("writes the LLM's blurbs into each team section and the intro", async () => {

@@ -11,7 +11,7 @@ import {
 } from "../src/index.ts";
 import { parseLlmProseFile } from "../src/llm-prose-file.ts";
 import type { Scripted } from "./support/llm.ts";
-import { draftedWeek8, KEY, withKey } from "./support/revision.ts";
+import { draftedWithKey, KEY, withKey } from "./support/revision.ts";
 import {
   atWeek,
   draftAndProse,
@@ -32,18 +32,12 @@ import {
 const BENCH_MOB = "sleeper:3";
 const HUSTLE = "sleeper:9";
 
-/** `draftedWeek8`, then given a key and a scripted LLM for the revision. */
-async function drafted(...replies: Scripted[]) {
-  const ws = await draftedWeek8();
-  return { ...(await withKey(ws.deps, ...replies)), ...ws };
-}
-
 const yes = { yes: true };
 
 describe("revise <team>", () => {
   test("an accepted revision replaces only that team's blurb and records it in the LLM prose file", async () => {
     const revised = "Bench Mob keep rolling at [7-1]{ev=record}.";
-    const { dir, deps, path, llm } = await drafted(
+    const { dir, deps, path, llm } = await draftedWithKey(
       `## {team=${BENCH_MOB}}\n${revised}`,
     );
     const before = await draftAndProse(path);
@@ -71,7 +65,7 @@ describe("revise <team>", () => {
   test("a second accepted revision keeps the first team's LLM text beside it", async () => {
     const mob = "Bench Mob keep rolling at [7-1]{ev=record}.";
     const hustle = "The Hustle sit at [1-7]{ev=record}.";
-    const { dir, deps, path } = await drafted(
+    const { dir, deps, path } = await draftedWithKey(
       `## {team=${BENCH_MOB}}\n${mob}`,
       `## {team=${HUSTLE}}\n${hustle}`,
     );
@@ -92,7 +86,7 @@ describe("revise <team>", () => {
   ])(
     "%s leaves the draft and the LLM prose file byte for byte",
     async (_, opts) => {
-      const { dir, deps, path } = await drafted(
+      const { dir, deps, path } = await draftedWithKey(
         `## {team=${BENCH_MOB}}\nBench Mob keep rolling at [7-1]{ev=record}.`,
       );
       const before = await draftAndProse(path);
@@ -113,7 +107,7 @@ describe("revise <team>", () => {
   );
 
   test("a revision failing the gate every time makes 3 calls, then is discarded with its complaints", async () => {
-    const { dir, deps, path, llm } = await drafted(
+    const { dir, deps, path, llm } = await draftedWithKey(
       `## {team=${HUSTLE}}\nThe Hustle sit at [2-6]{ev=record}.`,
     );
     const before = await draftAndProse(path);
@@ -141,7 +135,7 @@ describe("revise <team>", () => {
   });
 
   test("a revision that passes on a retry is accepted", async () => {
-    const { dir, deps, llm } = await drafted(
+    const { dir, deps, llm } = await draftedWithKey(
       `## {team=${HUSTLE}}\nThe Hustle sit at [2-6]{ev=record}.`,
       `## {team=${HUSTLE}}\nThe Hustle sit at [1-7]{ev=record}.`,
     );
@@ -162,7 +156,9 @@ describe("revise <team>", () => {
   test("a scripted decline for a stat request shows its reason and changes nothing", async () => {
     const reason =
       "The evidence has no rushing yards for the Hustle, so I can't say they ran for 200.";
-    const { dir, deps, path, llm } = await drafted(`## {declined}\n${reason}`);
+    const { dir, deps, path, llm } = await draftedWithKey(
+      `## {declined}\n${reason}`,
+    );
     const before = await draftAndProse(path);
 
     const result = await revise(dir, deps, {
@@ -177,7 +173,7 @@ describe("revise <team>", () => {
   });
 
   test("an LLM stopped on a retry changes nothing and keeps the complaints", async () => {
-    const { dir, deps, path } = await drafted(
+    const { dir, deps, path } = await draftedWithKey(
       `## {team=${HUSTLE}}\nThe Hustle sit at [2-6]{ev=record}.`,
       new LlmError("provider", "Anthropic answered 529: Overloaded"),
     );
@@ -199,7 +195,7 @@ describe("revise <team>", () => {
   });
 
   test("the prompt holds the revision's best-line sentence, the section and the instruction", async () => {
-    const { dir, deps, llm } = await drafted("## {declined}\nNo.");
+    const { dir, deps, llm } = await draftedWithKey("## {declined}\nNo.");
 
     await revise(dir, deps, {
       target: "Bench Mob",
@@ -254,7 +250,7 @@ describe("revise <team>", () => {
 
   test("a place claim is checked against the order the draft stands in", async () => {
     const claim = "[Takes over #1]{ev=place} and means it.";
-    const first = await drafted(`## {team=${BENCH_MOB}}\n${claim}`);
+    const first = await draftedWithKey(`## {team=${BENCH_MOB}}\n${claim}`);
     expect(
       await revise(first.dir, first.deps, {
         target: "Bench Mob",
@@ -263,7 +259,7 @@ describe("revise <team>", () => {
       }),
     ).toMatchObject({ outcome: "accepted" });
 
-    const second = await drafted(`## {team=sleeper:11}\n${claim}`);
+    const second = await draftedWithKey(`## {team=sleeper:11}\n${claim}`);
     const result = await revise(second.dir, second.deps, {
       target: "Bye Bye Bea",
       instruction: "x",
@@ -284,7 +280,7 @@ describe("revise <team>", () => {
   });
 
   test("a place number targets the team at that place in the file", async () => {
-    const { dir, deps, path } = await drafted(
+    const { dir, deps, path } = await draftedWithKey(
       "## {team=sleeper:11}\nBye Bye Bea sit at [6-2]{ev=record}.",
     );
 
@@ -305,7 +301,7 @@ describe("revise <team>", () => {
 
   test("a blurb the pundit emptied gets the revision under its heading", async () => {
     const revised = "Bench Mob keep rolling at [7-1]{ev=record}.";
-    const { dir, deps, path } = await drafted(
+    const { dir, deps, path } = await draftedWithKey(
       `## {team=${BENCH_MOB}}\n${revised}`,
     );
     const text = await readFile(path, "utf8");
@@ -325,7 +321,7 @@ describe("revise <team>", () => {
   });
 
   test("a reply with no section for the team is retried with that complaint", async () => {
-    const { dir, deps, llm } = await drafted(
+    const { dir, deps, llm } = await draftedWithKey(
       "## {team=sleeper:1}\nGus Bus sit at [4-4]{ev=record}.",
     );
 
@@ -346,7 +342,7 @@ describe("revise <team>", () => {
   });
 
   test("a draft saved while the pundit was deciding is left as it is", async () => {
-    const { dir, deps, path } = await drafted(
+    const { dir, deps, path } = await draftedWithKey(
       `## {team=${BENCH_MOB}}\nBench Mob keep rolling at [7-1]{ev=record}.`,
     );
     const edited = `${await readFile(path, "utf8")}\n`;
@@ -368,7 +364,7 @@ describe("revise <team>", () => {
 
   test("an LLM prose file from another draft is replaced, not added to", async () => {
     const revised = "Bench Mob keep rolling at [7-1]{ev=record}.";
-    const { dir, deps, path } = await drafted(
+    const { dir, deps, path } = await draftedWithKey(
       `## {team=${BENCH_MOB}}\n${revised}`,
     );
     await writeFile(
@@ -390,7 +386,7 @@ describe("revise <team>", () => {
   });
 
   test("a damaged LLM prose file stops an accepted revision before the draft is written", async () => {
-    const { dir, deps, path, llm } = await drafted(
+    const { dir, deps, path, llm } = await draftedWithKey(
       `## {team=${BENCH_MOB}}\nBench Mob keep rolling at [7-1]{ev=record}.`,
     );
     await writeFile(path.replace(/\.md$/, ".llm.md"), "---\nformat: 99\n---\n");
@@ -404,7 +400,7 @@ describe("revise <team>", () => {
   });
 
   test("a manager's display name targets their team, ignoring case", async () => {
-    const { dir, deps } = await drafted(
+    const { dir, deps } = await draftedWithKey(
       `## {team=${BENCH_MOB}}\nBench Mob keep rolling at [7-1]{ev=record}.`,
     );
 
@@ -450,7 +446,7 @@ describe("revise refuses before any call", () => {
   });
 
   test("with the spend cap reached, making no call", async () => {
-    const ws = await drafted("## {declined}\nNo.");
+    const ws = await draftedWithKey("## {declined}\nNo.");
     await mkdir(ws.deps.configDir, { recursive: true });
     await writeFile(
       join(ws.deps.configDir, "spend.yaml"),
@@ -473,7 +469,7 @@ describe("revise refuses before any call", () => {
   });
 
   test("with a {local} lore entry", async () => {
-    const ws = await drafted("## {declined}\nNo.");
+    const ws = await draftedWithKey("## {declined}\nNo.");
     await writeLore(ws.dir, "## League\n- A secret {local}\n");
     const before = await draftAndProse(ws.path);
 
@@ -500,7 +496,7 @@ describe("revise refuses before any call", () => {
   });
 
   test("with a target no team matches", async () => {
-    const ws = await drafted();
+    const ws = await draftedWithKey();
     await refused(
       ws,
       "Gus Bussy",
@@ -514,7 +510,7 @@ describe("revise refuses before any call", () => {
   });
 
   test("with a target matching two teams, naming both", async () => {
-    const ws = await drafted();
+    const ws = await draftedWithKey();
     const workspace = join(ws.dir, "workspace.md");
     const text = await readFile(workspace, "utf8");
     await writeFile(
@@ -554,7 +550,7 @@ describe("revise refuses before any call", () => {
   });
 
   test("revise intro, when the draft has no intro section", async () => {
-    const ws = await drafted();
+    const ws = await draftedWithKey();
     const text = await readFile(ws.path, "utf8");
     await writeFile(
       ws.path,
@@ -694,7 +690,7 @@ describe("a revision's LLM calls", () => {
   const revised = `## {team=${BENCH_MOB}}\nBench Mob keep rolling at [7-1]{ev=record}.`;
 
   test("are named for the revision in their LLM transcripts, and each asks for 4000 tokens", async () => {
-    const { dir, deps, llm } = await drafted(revised);
+    const { dir, deps, llm } = await draftedWithKey(revised);
 
     await revise(dir, deps, { target: "1", instruction: "x", ...yes });
 
@@ -705,7 +701,7 @@ describe("a revision's LLM calls", () => {
   });
 
   test("are checked against the cap at that limit: with $4.85 of $5.00 spent, where a draft's call stops, a revision's is made", async () => {
-    const { dir, deps, llm } = await drafted(revised);
+    const { dir, deps, llm } = await draftedWithKey(revised);
     await mkdir(deps.configDir, { recursive: true });
     await writeFile(
       join(deps.configDir, "spend.yaml"),
@@ -723,7 +719,7 @@ describe("a revision's LLM calls", () => {
   });
 
   test("make stats report the LLM as used for a week it never drafted, its revised words kept", async () => {
-    const { dir, deps } = await drafted(revised);
+    const { dir, deps } = await draftedWithKey(revised);
     await revise(dir, deps, { target: "Bench Mob", instruction: "x", ...yes });
     await published(dir, deps);
 

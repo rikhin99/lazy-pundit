@@ -10,6 +10,7 @@ import {
   checkLeague,
   type Deps,
   draft,
+  draftData,
   fetchSleeperSnapshot,
   fileTransport,
   handIn,
@@ -578,6 +579,27 @@ export async function plainReply({
       .filter((t) => t.id !== leaveOut)
       .map((t) => `## {team=${t.id}}\nSteady as ever this week.`),
   ].join("\n\n");
+}
+
+/**
+ * A week-8 reply in the format the prompt asks for: the intro, then a blurb
+ * per team, each made from the team's checked stat line so every claim
+ * verifies.
+ */
+export async function week8Reply(): Promise<string> {
+  const data = draftData(await committed(8), 8);
+  return [
+    `## {intro}\nWhat a week. ${data.intro}`,
+    ...Object.entries(data.teams).map(
+      ([id, t]) => `## {team=${id}}\nSteady as ever. ${t.statLine}`,
+    ),
+  ].join("\n\n");
+}
+
+/** Matches `name` as a whole word, ignoring case, so "Al" doesn't hit "total". */
+export function wholeWord(name: string): RegExp {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu");
 }
 
 /** The LLM prose file beside the draft at `path`. */
