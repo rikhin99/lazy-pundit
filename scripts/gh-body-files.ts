@@ -19,6 +19,12 @@
  * and the like named anywhere in it, an unquoted `$X` or `$(…)`, or an array
  * expansion. `$(…)`, backticks and `<(…)` always are, as is `$(…)` in a
  * heredoc whose delimiter isn't quoted, since the shell runs them.
+ *
+ * An interpreter (`node`, `python3`, `perl`, …) counts only when its code
+ * comes inline (#158): a code flag (`-e`, `-c`, `-p`, `--eval`), stdin (a
+ * pipe, heredoc, here-string, `-` or `/dev/stdin`, or no path written out
+ * after its flags), or always for awk, whose program is an argument.
+ * `node scripts/x.ts` runs a file the hook never sees, so it doesn't count.
  */
 import { accessSync, constants, readFileSync, statSync } from "node:fs";
 
@@ -516,7 +522,7 @@ function runsText(cmds: Command[]): boolean {
       return (
         (!assignment && (w.splits || w.array)) ||
         RUNNERS.has(name) ||
-        INTERPRETERS.test(name) ||
+        (INTERPRETERS.test(name) && takesInlineCode(cmd, k, name)) ||
         (first && name === ".") ||
         (name === "env" &&
           cmd.words
@@ -525,6 +531,38 @@ function runsText(cmds: Command[]): boolean {
       );
     });
   });
+}
+
+/**
+ * Whether the interpreter named by `cmd`'s word `k` takes its code inline
+ * rather than from a file it can be seen to name. Awk always does, since its
+ * program is an argument. Otherwise it does with a code flag anywhere after
+ * it (`-e`, `-c`, `-p`, `-r`, `-E`, `-R`, `-B`, alone or in a cluster such as
+ * `-ne`, or `--eval`, `--print`, `--run`, `--process-code`), with stdin
+ * redirected or piped in, or when the first word after its flags isn't a path
+ * written out (holding `/` or `.`, with no expansion, and not `-` or
+ * `/dev/stdin`): no file, a subcommand (`deno run -`, `deno repl`), `{}` or
+ * `"$f"`. A one-letter flag's next word is taken as its value (`-W ignore`),
+ * so `python3 -u x.py` still counts: this errs toward reading the text.
+ */
+function takesInlineCode(cmd: Command, k: number, name: string): boolean {
+  if (/awk$/.test(name)) return true;
+  if (cmd.heredoc || cmd.otherStdin || cmd.afterPipe) return true;
+  const rest = cmd.words.slice(k + 1);
+  const codeFlag = /^(-[^-]*[eEcprRB]|--(eval|print|run|process-\w+)(=|$))/;
+  if (rest.some((w) => codeFlag.test(w.value))) return true;
+  let file = rest.shift();
+  while (file && file.value !== "-" && file.value.startsWith("-")) {
+    if (file.value === "--") {
+      file = rest.shift();
+      break;
+    }
+    if (/^-[A-Za-z]$/.test(file.value)) rest.shift();
+    file = rest.shift();
+  }
+  return (
+    !file || file.expands || !/[./]/.test(file.value) || STDIN.has(file.value)
+  );
 }
 
 /** The paths of the body files `command` hands `gh`, or why the hook can't tell. */

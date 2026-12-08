@@ -1041,6 +1041,89 @@ describe("the repo's hooks", () => {
     },
   );
 
+  // At #158 an interpreter running a file made the hook read the call's quoted
+  // text as commands, so a flag named in a title was refused. It still does
+  // when the interpreter's code comes inline: a flag, stdin, or awk.
+  const QUOTED_FLAG =
+    ' && gh issue comment 1 --title "use --body-file x" --body y';
+  const RUNS_A_FILE = [
+    "node scripts/x.ts",
+    "python3 scripts/x.py",
+    "perl scripts/x.pl",
+    "ruby scripts/x.rb",
+  ];
+  test.each([
+    ...RUNS_A_FILE.map((head): [string, number] => [head, 0]),
+    ["node -e 'console.log(1)'", 2],
+    ["node -p '1'", 2],
+    ["node --eval '1'", 2],
+    ["python3 -c 'print(1)'", 2],
+    ["perl -e 'print 1'", 2],
+    ["awk '{print}' f", 2],
+    ["echo 1 | python3", 2],
+    ["node - < f", 2],
+    ["node /dev/stdin < f", 2],
+    ["node <<'EOF'\nconsole.log(1)\nEOF\ntrue", 2],
+    ["python3 <<< 'print(1)'", 2],
+    ["node --eval='1' arg", 2],
+    ["python3 -uc 'print(1)'", 2],
+    ["perl -ne 'print' f", 2],
+    ["ruby -e 'p 1'", 2],
+    ["php -r 'echo 1;'", 2],
+    ["deno eval '1'", 2],
+    ["env node -e '1'", 2],
+    ["node scripts/x.ts -e '1'", 2],
+    ["python3 -W ignore -c 'print(1)'", 2],
+    ["python3 scripts/x.py < f", 2],
+    ["cat f | node scripts/x.ts", 2],
+    ["{ python3 -W ignore; } <<'EOF'\nprint(1)\nEOF\ntrue", 2],
+    ["node", 2],
+    ["node -", 2],
+    ["python3 /dev/fd/0", 2],
+    ["deno run -", 2],
+    ["deno run --allow-all -", 2],
+    ["{ deno run -; } <<'EOF'\nconsole.log(1)\nEOF\ntrue", 2],
+    ["{ bun run -; } < f", 2],
+    ["deno repl", 2],
+    ["php --run 'echo 1.5;' in.txt", 2],
+    ["php -R 'echo 1;' in.txt", 2],
+    ["php -B 'echo 1;' in.txt", 2],
+    ["php --process-code 'echo 1.5;' in.txt", 2],
+    ["D=/dev; { node \"$D/stdin\"; } <<'EOF'\nconsole.log(1)\nEOF\ntrue", 2],
+    ["node --input-type=module scripts/x.ts", 0],
+    ...runnerRows("python3 -c", "'print(1)'"),
+    ...runnerRows("node", "scripts/x.ts", [
+      "npx node scripts/x.ts",
+      "FOO=1 node scripts/x.ts",
+      "env node scripts/x.ts",
+      "timeout 5 node scripts/x.ts",
+      "nice -n 5 node scripts/x.ts",
+      "\\node scripts/x.ts",
+      "/usr/bin/node scripts/x.ts",
+      "cd scripts && node x.ts",
+    ]),
+  ])("denylist-gh.sh after %s and a quoted flag exits %i", (head, status) => {
+    expect(fromCall(head + QUOTED_FLAG).status).toBe(status);
+  });
+
+  test("gh-body-files.ts prints no body file beside an interpreter running a file", () => {
+    for (const head of RUNS_A_FILE) {
+      const run = spawnSync(
+        process.execPath,
+        [join(ROOT, "scripts", "gh-body-files.ts")],
+        {
+          input: JSON.stringify({
+            tool_input: { command: head + QUOTED_FLAG },
+            cwd: CALL_DIR,
+          }),
+          env: { ...process.env, HOME: CALL_HOME },
+          encoding: "utf8",
+        },
+      );
+      expect([head, run.status, run.stdout]).toEqual([head, 0, ""]);
+    }
+  });
+
   // In #146's sweep a path through $X was read as a folder named `$X` (#155).
   test.each([
     `X=${CALL_DIR}; gh issue comment 1 --body-file $X/sub/clean.md`,
