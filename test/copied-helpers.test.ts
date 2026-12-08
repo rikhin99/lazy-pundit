@@ -24,9 +24,14 @@ interface Helper {
   body: string;
 }
 
-/** A top-level `function name(` or `const name = (…) =>` line's start. */
+/**
+ * A top-level function's start, up to its parameter list's `(`: `function
+ * name(`, or a `const` or `let` (typed or not) set to an arrow function or a
+ * function expression. Group 1 is a declaration's name, group 2 a variable's,
+ * and group 3 is set for a function expression.
+ */
 const DECLARATION =
-  /^(?:export\s+)?(?:async\s+)?(?:function\*?\s+(\w+)\s*(?:<[^(]*>)?\(|const\s+(\w+)\s*(?::[^=]*)?=\s*(?:async\s+)?(?:<[^(]*>)?\()/;
+  /^(?:export\s+)?(?:async\s+)?(?:function\*?\s+(\w+)\s*(?:<[^(]*>)?\(|(?:const|let)\s+(\w+)\s*(?::.*?)?=\s*(?:async\s+)?(function\*?\s*(?:\w+\s*)?)?(?:<[^(]*>)?\()/;
 
 /** A line that closes a top-level declaration: `}`, `};`, `});` and the like. */
 const CLOSER = /^[)}\]]+;?$/;
@@ -41,10 +46,8 @@ const STATEMENT =
  * whitespace collapsed, so neither name nor parameters count. A declaration
  * ends on its own line when that line ends in `;` or `}`, else at the first
  * column-0 closing line after it or before the next top-level statement, so a
- * template literal's lines at column 0 stay in the body. Only the two forms
- * `DECLARATION` matches are collected: a `const` with a type annotation, a
- * `let`, or a function expression is not, and a parenthesis inside a string
- * in the parameter list throws the body's start off.
+ * template literal's lines at column 0 stay in the body. The parameter list
+ * ends at its matching `)`, a parenthesis inside a string not counted.
  */
 function helpers({ path, text }: TestFile): Helper[] {
   const lines = text.split("\n");
@@ -60,9 +63,14 @@ function helpers({ path, text }: TestFile): Helper[] {
     }
     const source = lines.slice(i, end).join("\n");
     let at = head[0].length;
-    for (let depth = 1; at < source.length && depth > 0; at++) {
-      if (source[at] === "(") depth++;
-      else if (source[at] === ")") depth--;
+    for (let depth = 1, quote = ""; at < source.length && depth > 0; at++) {
+      const c = source[at];
+      if (quote) {
+        if (c === "\\") at++;
+        else if (c === quote) quote = "";
+      } else if (c === '"' || c === "'" || c === "`") quote = c;
+      else if (c === "(") depth++;
+      else if (c === ")") depth--;
     }
     let body = source
       .slice(at)
@@ -70,7 +78,8 @@ function helpers({ path, text }: TestFile): Helper[] {
       .replace(/(^|\s)\/\/.*$/gm, "$1")
       .replace(/\s+/g, " ")
       .trim();
-    if (head[2] !== undefined) {
+    if (head[3] !== undefined) body = body.replace(/;$/, "");
+    else if (head[2] !== undefined) {
       if (!body.includes("=>")) return;
       body = body
         .replace(/\s*=>\s*/, " ")
@@ -214,6 +223,34 @@ test("bodies holding a multi-line string at column 0 compare whole", () => {
       ),
     ),
   ).toEqual([]);
+});
+
+/** `files()`'s body under each first line, closed by `last`. */
+function filesAs(first: string, last: string): string[] {
+  return [first, ...FILES.slice(1, -1), last];
+}
+
+test.each([
+  [
+    "a typed const",
+    filesAs(
+      "const draftAndProse: (p: string) => Promise<Drafts> = async (p) => {",
+      "};",
+    ),
+  ],
+  ["a let", filesAs("let draftAndProse = async (p: string) => {", "};")],
+  [
+    "a function expression",
+    filesAs("const draftAndProse = async function (p: string) {", "};"),
+  ],
+  [
+    'a ")" in a default parameter',
+    filesAs('async function draftAndProse(p = "\\")", q = "(") {', "}"),
+  ],
+])("files() copied as %s is named", (_form, copy) => {
+  expect(copiedHelpers(twoFiles(FILES, copy))).toEqual([
+    "test/b.test.ts draftAndProse has the body of test/a.test.ts files: move it to test/support/ and import it in both",
+  ]);
 });
 
 test("two functions with one name and different bodies, in different files, pass", () => {
