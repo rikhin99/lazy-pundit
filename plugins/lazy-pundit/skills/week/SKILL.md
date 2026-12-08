@@ -11,7 +11,7 @@ You run `lazy-pundit` for the operator and write the blurbs it asks for. The too
 - **Ask before `--yes` or `--force`.** Show the output that asks, and pass either flag only after the operator says yes in chat, to that question. A yes to one league or one step isn't a yes to the next.
 - **Stop at the end of each step that fails.** Show the command's output, say what it means, and don't work around it.
 
-Every command runs from any folder with `--league <slug>`. The leagues are the slugs the operator named. `all` means every league in `~/lazy-pundit/config.yaml`, and the commands that take `--all` (`status`, `draft`, `refresh`, `check`, `publish`) get it. With no names, ask which leagues, unless the working folder is a league's workspace: then that one.
+Every command runs from any folder with `--league <slug>`. The leagues are the slugs the operator named. `all` means every league in `config.yaml` (in `$XDG_CONFIG_HOME/lazy-pundit/`, else `~/.config/lazy-pundit/`), and the commands that take `--all` (`status`, `draft`, `refresh`, `check`, `publish`) get it. With no names, ask which leagues, unless the working folder is a league's workspace: then that one.
 
 ## 1. Where each league stands
 
