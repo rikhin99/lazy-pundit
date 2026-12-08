@@ -1,16 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { expect, test } from "vitest";
+import { stackedDocComments } from "../scripts/stacked-doc-comments.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
-/**
- * A doc comment closed and another opened on the next line: an insertion
- * anchored on a function's first line lands between that function and its
- * doc comment, leaving the function bare and two comments on the new one.
- */
-const STACKED = /\*\/[ \t]*\r?\n[ \t]*\/\*\*/g;
-
+// The pattern is the one `.claude/hooks/stacked-doc-comments.sh` runs after
+// each Edit or Write, so the two can't drift (#180).
 test("each doc comment sits on its own declaration, never stacked on another", async () => {
   const offences: string[] = [];
   for (const dir of ["src", "test", "scripts"]) {
@@ -22,8 +18,7 @@ test("each doc comment sits on its own declaration, never stacked on another", a
       if (!e.isFile() || !e.name.endsWith(".ts")) continue;
       const path = join(e.parentPath, e.name);
       const text = await readFile(path, "utf8");
-      for (const m of text.matchAll(STACKED)) {
-        const line = text.slice(0, m.index).split("\n").length;
+      for (const line of stackedDocComments(text)) {
         offences.push(`${relative(ROOT, path)}:${line}`);
       }
     }

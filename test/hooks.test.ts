@@ -82,6 +82,23 @@ const REFUSED: Record<string, object> = {
     session_id: `refused-${basename(TMP)}`,
     tool_input: { file_path: join(ROOT, "src", "validator", "extract.ts") },
   },
+  "stacked-doc-comments.sh": {
+    tool_name: "Edit",
+    tool_input: { file_path: join(TMP, "src", "stacked.ts") },
+  },
+};
+mkdirSync(join(TMP, "src"));
+writeFileSync(
+  join(TMP, "src", "stacked.ts"),
+  "/** One. */\n/** Two. */\nexport const two = 2;\n",
+);
+
+/**
+ * The CLAUDE_PROJECT_DIR each hook's REFUSED input needs, when it isn't the
+ * repo root: no repo file may hold a stacked doc comment.
+ */
+const REFUSED_PROJECT: Record<string, string> = {
+  "stacked-doc-comments.sh": TMP,
 };
 
 /** The brief-aware ticket query of `ticket-workflow.md`'s step 1. */
@@ -229,7 +246,11 @@ describe("the repo's hooks", () => {
   test.each(hooks())("%s runs as a program and refuses its input", (hook) => {
     const run = spawnSync(join(ROOT, ".claude", "hooks", hook), {
       input: JSON.stringify(REFUSED[hook]),
-      env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT, DENYLIST },
+      env: {
+        ...process.env,
+        CLAUDE_PROJECT_DIR: REFUSED_PROJECT[hook] ?? ROOT,
+        DENYLIST,
+      },
       encoding: "utf8",
     });
 
@@ -1396,5 +1417,107 @@ describe("the commit checks (.husky)", () => {
     const pre = runLine(repo, "pre-commit");
     expect(pre.status).not.toBe(0);
     expect(pre.stderr).toContain("so the staged diff went unchecked");
+  });
+});
+
+// In #177 an Edit anchored on a function's first line slid a new helper
+// under that function's doc comment, and only the pre-commit suite said so.
+describe("stacked-doc-comments.sh", () => {
+  /** A file with a doc-commented function, as it stands before the Edit. */
+  const DOCUMENTED = [
+    'import { x } from "./x.ts";',
+    "",
+    "/** Adds one. */",
+    "export function inc(n: number) {",
+    "  return n + 1;",
+    "}",
+    "",
+  ].join("\n");
+
+  /**
+   * The ticket's repro: an Edit with `old_string` the documented function's
+   * first line and `new_string` a new doc-commented function before it.
+   */
+  function editAbove(text: string, line: string, name: string): string {
+    return text.replace(
+      line,
+      `/** Doubles. */\nexport function ${name}(n: number) {\n  return n * 2;\n}\n${line}`,
+    );
+  }
+
+  /** A project folder holding `text` at `path`, as CLAUDE_PROJECT_DIR. */
+  function project(path: string, text: string): string {
+    const dir = mkdtempSync(join(tmpdir(), "lazy-pundit-stacked-"));
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+    return dir;
+  }
+
+  /** Runs the hook as the harness does after `tool` changed `path`. */
+  function afterEdit(dir: string, path: string, tool = "Edit") {
+    return spawnSync(
+      join(ROOT, ".claude", "hooks", "stacked-doc-comments.sh"),
+      {
+        input: JSON.stringify({
+          tool_name: tool,
+          tool_input: { file_path: join(dir, path) },
+        }),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+        encoding: "utf8",
+      },
+    );
+  }
+
+  const MESSAGE =
+    ": a doc comment opens straight after another closes, so the earlier one now sits on the wrong declaration. Move it back onto its own declaration (test/doc-comments.test.ts).";
+
+  test.each([["Edit"], ["Write"]])(
+    "names the stacked line after %s",
+    (tool) => {
+      const text = editAbove(DOCUMENTED, "export function inc", "double");
+      const run = afterEdit(project("src/x.ts", text), "src/x.ts", tool);
+      expect([run.status, run.stdout, run.stderr]).toEqual([
+        2,
+        "",
+        `src/x.ts:4${MESSAGE}\n`,
+      ]);
+    },
+  );
+
+  test("names both pairs in one file", () => {
+    const twice = `${DOCUMENTED}\n/** Halves. */\nexport function half(n: number) {\n  return n / 2;\n}\n`;
+    const text = editAbove(
+      editAbove(twice, "export function inc", "double"),
+      "export function half",
+      "quarter",
+    );
+    const path = "test/support/x.ts";
+    const run = afterEdit(project(path, text), path);
+    expect([run.status, run.stderr]).toEqual([
+      2,
+      `${path}:4${MESSAGE}\n${path}:13${MESSAGE}\n`,
+    ]);
+  });
+
+  test.each([
+    ["a clean file under src/", "src/x.ts", DOCUMENTED],
+    [
+      "a stacked pair under docs/",
+      "docs/x.ts",
+      editAbove(DOCUMENTED, "export function inc", "double"),
+    ],
+    [
+      "a stacked pair in a .md file under scripts/",
+      "scripts/x.md",
+      editAbove(DOCUMENTED, "export function inc", "double"),
+    ],
+    [
+      "a blank line between the two comments",
+      "scripts/x.ts",
+      DOCUMENTED.replace("/** Adds one. */", "/** Inc. */\n\n/** Adds one. */"),
+    ],
+  ])("%s exits 0 with no output", (_, path, text) => {
+    const run = afterEdit(project(path, text), path);
+    expect([run.status, run.stdout, run.stderr]).toEqual([0, "", ""]);
   });
 });
