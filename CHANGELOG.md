@@ -2,6 +2,12 @@
 
 Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pundit#semver:^0` (with npm 12 or later, add `--allow-git=all`). Within 0.x, a release may change the files a workspace holds; its entry says how.
 
+## 0.1.5
+
+### Fixed
+
+- A movement claim cited as `{ev=move}` is now read by its direction and count, the way an untagged one is. `[down 1 spot]{ev=move}` for a team that dropped a place is verified, so a revision citing a drop no longer fails the gate. A claim in the wrong direction, such as "down 2 spots" for a team that climbed two, is now wrong instead of verified. "Holds steady", "stays put" and the like are verified for a team that didn't move. A revision's instructions now show a drop next to the rise example. This applies to `check` and every revision.
+
 ## 0.1.4
 
 ### Added

@@ -2,7 +2,13 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { checkDraft } from "../src/check.ts";
-import { check, draft, publish, type TeamId } from "../src/index.ts";
+import {
+  assistantRevision,
+  check,
+  draft,
+  publish,
+  type TeamId,
+} from "../src/index.ts";
 import { moveOf } from "../src/movement.ts";
 import { renderPlainText } from "../src/plain-text.ts";
 import {
@@ -10,6 +16,7 @@ import {
   renderTabloid,
   stylePageInput,
 } from "../src/style-pages.ts";
+import { replyFile } from "./support/revision.ts";
 import {
   atWeek,
   frontMatter,
@@ -41,10 +48,78 @@ async function week8AfterWeek7() {
   await published(ws.dir, ws.deps);
   const deps = atWeek(ws.deps, 8);
   const { path } = await draft(ws.dir, deps);
+  return { dir: ws.dir, deps, ...editing(path) };
+}
+
+/** A workspace with week 8 drafted and no ranking published before it. */
+async function week8Unranked() {
+  const { dir, deps } = await onStandings(8);
+  const { path } = await draft(dir, deps);
+  return { dir, deps, ...editing(path) };
+}
+
+/** Rewriting and reading the draft at `path`. */
+function editing(path: string) {
   const edit = async (change: (text: string) => string) =>
     writeFile(path, change(await readFile(path, "utf8")));
   const read = () => readFile(path, "utf8");
-  return { dir: ws.dir, deps, path, edit, read };
+  return { path, edit, read };
+}
+
+const SNAP = "sleeper:12" as TeamId;
+const GUS = "sleeper:1" as TeamId;
+const KIM = "sleeper:7" as TeamId;
+const BENCH = "sleeper:3" as TeamId;
+const NAMES: Record<TeamId, string> = {
+  [SNAP]: "Snap Judgement",
+  [GUS]: "Gus Bus",
+  [KIM]: "Kim Possible Kicks",
+  [BENCH]: "Bench Mob",
+};
+
+/** A team's section heading in the draft. */
+function heading(team: TeamId): string {
+  return `## ${NAMES[team]} {team=${team}}\n`;
+}
+
+/** Words a cited move may use to say a team didn't move. */
+const NO_MOVEMENT = [
+  "holds steady",
+  "holds firm",
+  "holds its spot",
+  "hold their place",
+  "stays put",
+  "unchanged",
+  "no change",
+  "same spot",
+  "doesn't move",
+  "didn't move",
+];
+
+/**
+ * Writes each line at the top of its team's section in week 8 (after week 7,
+ * unless `workspace` says otherwise) and runs `check`: each problem as
+ * [team name, text, reason], by team name.
+ */
+async function citing(
+  lines: Partial<Record<TeamId, string>>,
+  workspace: typeof week8AfterWeek7 = week8AfterWeek7,
+) {
+  const { dir, edit } = await workspace();
+  await edit((text) =>
+    Object.entries(lines).reduce(
+      (t, [team, line]) =>
+        t.replace(
+          heading(team as TeamId),
+          `${heading(team as TeamId)}${line}\n`,
+        ),
+      text,
+    ),
+  );
+  const { problems } = await check(dir);
+  return withoutReminder(problems)
+    .map((p) => [p.team && NAMES[p.team], p.text, p.reason])
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
 }
 
 describe("movement", () => {
@@ -96,13 +171,12 @@ describe("movement", () => {
   });
 
   test("with no earlier published ranking every team is new, and a numeric movement claim is wrong", async () => {
-    const { dir, deps } = await onStandings(8);
-    const { path } = await draft(dir, deps);
-    const GUS = "## Gus Bus {team=sleeper:1}\n";
-    const text = await readFile(path, "utf8");
-    await writeFile(
-      path,
-      text.replace(GUS, `${GUS}They climb 2 spots. Gus Bus is new here.\n`),
+    const { dir, deps, edit } = await week8Unranked();
+    await edit((t) =>
+      t.replace(
+        heading(GUS),
+        `${heading(GUS)}They climb 2 spots. Gus Bus is new here.\n`,
+      ),
     );
 
     const result = await publish(dir, deps, { yes: true });
@@ -126,8 +200,9 @@ describe("movement", () => {
 
   test("a movement claim is checked against the baseline, and goes stale when a reorder makes it false", async () => {
     const { dir, edit, read } = await week8AfterWeek7();
-    const GUS = "## Gus Bus {team=sleeper:1}\n";
-    await edit((t) => t.replace(GUS, `${GUS}Gus Bus climbs 2 spots.\n`));
+    await edit((t) =>
+      t.replace(heading(GUS), `${heading(GUS)}Gus Bus climbs 2 spots.\n`),
+    );
 
     const checked = await check(dir);
     expect(withoutReminder(checked.problems)).toEqual([]);
@@ -245,6 +320,82 @@ describe("movement", () => {
     const input = stylePageInput({ ...checked, ranking: preseason });
     expect(renderTabloid(input)).not.toContain('class="move ');
     expect(renderBroadcast(input)).not.toContain('class="move ');
+  });
+
+  test("a cited move is read by its direction and count", async () => {
+    // Week 8 against week 7: Snap Judgement -1, Gus Bus 2, Kim Possible
+    // Kicks 1, Bench Mob 0.
+    const problems = await citing({
+      [SNAP]:
+        "[down 1 spot]{ev=move}, [drops 1 spot]{ev=move}, [drops 1]{ev=move}, [falls one place]{ev=move}.",
+      [GUS]: "[down 2 spots]{ev=move}, [up 2 spots]{ev=move}.",
+      [KIM]:
+        "[down 1 spot]{ev=move}, [drops 1 spot]{ev=move}, [climbs 1 spot]{ev=move}.",
+      [BENCH]: "[up 1 spot]{ev=move}.",
+    });
+
+    expect(problems).toEqual([
+      ["Bench Mob", "up 1 spot", "move is 0"],
+      ["Gus Bus", "down 2 spots", "move is 2"],
+      ["Kim Possible Kicks", "down 1 spot", "move is 1"],
+      ["Kim Possible Kicks", "drops 1 spot", "move is 1"],
+    ]);
+  });
+
+  test("a cited move that states no movement agrees with a move of 0", async () => {
+    const phrases = NO_MOVEMENT.map((p) => `[${p}]{ev=move}`).join(", ");
+
+    const problems = await citing({ [BENCH]: phrases, [GUS]: phrases });
+
+    expect(problems).toEqual(
+      NO_MOVEMENT.map((p) => ["Gus Bus", p, "move is 2"]),
+    );
+  });
+
+  test("a cited move with no movement reading is wrong", async () => {
+    const problems = await citing({ [BENCH]: "[on fire]{ev=move}." });
+
+    expect(problems).toEqual([["Bench Mob", "on fire", "move is 0"]]);
+  });
+
+  test("a cited debut agrees with a new move", async () => {
+    const problems = await citing(
+      {
+        [GUS]:
+          "[new]{ev=move}, [debuts]{ev=move}, [up 2 spots]{ev=move}, [a new high]{ev=move}.",
+      },
+      week8Unranked,
+    );
+
+    expect(problems.map((p) => p[1])).toEqual(["up 2 spots", "a new high"]);
+  });
+
+  test("a cited move whose words disagree with each other, or count something else, is wrong", async () => {
+    const problems = await citing({
+      [SNAP]: "[drops 1 game]{ev=move}, [down 1 point]{ev=move}.",
+      [GUS]: "[up 2 then down 1]{ev=move}, [holds steady, up 2]{ev=move}.",
+    });
+
+    expect(problems).toEqual([
+      ["Gus Bus", "up 2 then down 1", "move is 2"],
+      ["Gus Bus", "holds steady, up 2", "move is 2"],
+      ["Snap Judgement", "drops 1 game", "move is -1"],
+      ["Snap Judgement", "down 1 point", "move is -1"],
+    ]);
+  });
+
+  test("a revision citing a drop passes the revision gate", async () => {
+    const { dir, read } = await week8AfterWeek7();
+    const revised = "Snap Judgement [down 1 spot]{ev=move} and shrugs.";
+    const file = await replyFile(dir, `## {team=${SNAP}}\n${revised}`);
+
+    const result = await assistantRevision(dir, file, {
+      target: "Snap Judgement",
+      yes: true,
+    });
+
+    expect(result.outcome).toBe("accepted");
+    expect(await read()).toContain(`${heading(SNAP)}${revised}\n`);
   });
 
   test("a team missing from the baseline is new", () => {

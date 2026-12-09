@@ -1,5 +1,5 @@
 import type { TeamId } from "../league.ts";
-import { playoffWant } from "./extract.ts";
+import { citedMove, playoffWant } from "./extract.ts";
 import { namesTeam } from "./names.ts";
 import { firstNum, hedgeBefore, numMatch } from "./numbers.ts";
 import { isPlayerName, namesFactPlayer } from "./players.ts";
@@ -167,6 +167,8 @@ export function agrees(ctx: Ctx, r: Resolved, words: string): boolean {
       }
       return n.num.n === value;
     }
+    case "move":
+      return citedMove(t, ctx.teamCount) === value;
     case "luck":
     case "number": {
       if (typeof value !== "number") return false;

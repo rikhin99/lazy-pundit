@@ -327,9 +327,80 @@ export function labelNumber(label: string): number | null {
   return n ? n.num.n : null;
 }
 
-export const MOVE_VERBS =
+const MOVE_VERBS =
   "climbs?|climbed|climbing|rises|rose|rising|jumps?|jumped|jumping|moves? up|moved up|falls?|fell|falling|drops?|dropped|dropping|slides?|slid|sliding|slips?|slipped|tumbles?|tumbled";
-export const MOVE_DOWN = /^(fall|fell|drop|slid|slip|tumbl|down)/;
+const MOVE_DOWN = /^(fall|fell|drop|slid|slip|tumbl|down)/;
+const DEBUT =
+  /\b(?:debuts?|debuted|debuting)\b|\bnew (?:to|in) the rankings\b|\bnew entry\b|\(new\)|(?<=\b(?:is|are|['’]re|['’]s)\s+)new\b(?!\s+(?:high|low|record|career|season))/gi;
+const CITED_DEBUT = /\bdebut|\bnew\b(?!\s+(?:high|low|record|career|season))/gi;
+const NO_MOVEMENT =
+  /\b(?:(?:holds?|held|holding)\s+(?:steady|firm|(?:its|their|the)\s+(?:spot|place))|stays?\s+put|stayed\s+put|unchanged|no change|same (?:spot|place)|(?:doesn['’]t|didn['’]t|don['’]t) move)\b/;
+
+/** A movement phrase: where it sits in its text, and the places it says a team moved. */
+interface MoveReading {
+  index: number;
+  end: number;
+  by: number | "new";
+}
+
+/**
+ * Each movement phrase in `s`, by direction and count ("climbs 2 spots",
+ * "down 1"), or a debut. Words cited as a move (`cited`) need no "spots"
+ * after a verb's count, and a bare "new" is a debut.
+ */
+function moveReadings(
+  s: string,
+  teamCount: number,
+  cited = false,
+): MoveReading[] {
+  const low = s.toLowerCase();
+  const readings: MoveReading[] = [];
+  for (const m of s.matchAll(
+    new RegExp(
+      `\\b(${MOVE_VERBS}|up|down)\\s+(\\d+|${NUMW})(\\s+(?:spots?|places?))?`,
+      "gi",
+    ),
+  )) {
+    const verb = (m[1] as string).toLowerCase();
+    const n = parseNum(m[2] as string) as Num;
+    const bare = verb === "up" || verb === "down";
+    if (!m[3] && !bare && !cited) continue;
+    const after = low.slice(m.index + m[0].length);
+    if (cited && !m[3] && /^\s*(points?|pts|games?|wins?|loss)\b/.test(after))
+      continue;
+    if (bare) {
+      const before = low.slice(0, m.index);
+      if (/^\s*(points|pts|wins|losses|on the (year|season))/.test(after))
+        continue;
+      if (/\b(put|puts|putting|racked|racks)\s*$/.test(before)) continue;
+      if (n.n > teamCount) continue;
+    }
+    readings.push({
+      index: m.index,
+      end: m.index + m[0].length,
+      by: MOVE_DOWN.test(verb) ? -n.n : n.n,
+    });
+  }
+  for (const m of s.matchAll(cited ? CITED_DEBUT : DEBUT)) {
+    readings.push({ index: m.index, end: m.index + m[0].length, by: "new" });
+  }
+  return readings;
+}
+
+/**
+ * The move that words cited as `{ev=move}` state: each count or debut they
+ * read, with 0 for words that say the team didn't move ("holds steady").
+ * Null when they state no movement, or two that differ ("up 2 then down 1").
+ */
+export function citedMove(
+  words: string,
+  teamCount: number,
+): number | "new" | null {
+  const stated = new Set(moveReadings(words, teamCount, true).map((r) => r.by));
+  if (NO_MOVEMENT.test(words.toLowerCase())) stated.add(0);
+  const [only] = stated;
+  return stated.size === 1 && only !== undefined ? only : null;
+}
 
 type PlayoffWant = Extract<Shape, { type: "playoffs" }>["want"];
 
@@ -519,33 +590,8 @@ export function extract(ctx: Ctx, s: string): Found[] {
   }
 
   // movement
-  for (const m of s.matchAll(
-    new RegExp(
-      `\\b(${MOVE_VERBS}|up|down)\\s+(\\d+|${NUMW})(\\s+(?:spots?|places?))?`,
-      "gi",
-    ),
-  )) {
-    const verb = (m[1] as string).toLowerCase();
-    const n = parseNum(m[2] as string) as Num;
-    const bare = verb === "up" || verb === "down";
-    if (!m[3] && !bare) continue;
-    if (bare) {
-      const after = low.slice(m.index + m[0].length);
-      const before = low.slice(0, m.index);
-      if (/^\s*(points|pts|wins|losses|on the (year|season))/.test(after))
-        continue;
-      if (/\b(put|puts|putting|racked|racks)\s*$/.test(before)) continue;
-      if (n.n > ctx.teamCount) continue;
-    }
-    add(m.index, m.index + m[0].length, {
-      type: "move",
-      by: MOVE_DOWN.test(verb) ? -n.n : n.n,
-    });
-  }
-  for (const m of s.matchAll(
-    /\b(?:debuts?|debuted|debuting)\b|\bnew (?:to|in) the rankings\b|\bnew entry\b|\(new\)|(?<=\b(?:is|are|['’]re|['’]s)\s+)new\b(?!\s+(?:high|low|record|career|season))/gi,
-  )) {
-    add(m.index, m.index + m[0].length, { type: "move", by: "new" });
+  for (const r of moveReadings(s, ctx.teamCount)) {
+    add(r.index, r.end, { type: "move", by: r.by });
   }
 
   // groups: a heading's text, or a tier with a number

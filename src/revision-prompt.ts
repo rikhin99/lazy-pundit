@@ -18,7 +18,7 @@ import type { OrderEvidence } from "./validator/types.ts";
 function revisionSystem(opening: string, replyFormat: string): string {
   return `${opening}
 
-${claimRules("place, move and group are a team's order evidence: its place in this power ranking as the pundit has it now, the places it moved since the last published ranking (new when there's no place to compare), and the tier heading it sits under. Cite them like any stat: [takes over #1]{ev=place}, [up 3 spots]{ev=move}.")}
+${claimRules("place, move and group are a team's order evidence: its place in this power ranking as the pundit has it now, the places it moved since the last published ranking (new when there's no place to compare), and the tier heading it sits under. Cite them like any stat: [takes over #1]{ev=place}, [up 3 spots]{ev=move}, [down 1 spot]{ev=move}, [holds steady]{ev=move}.")}
 
 The pundit's instruction
 - Follow it, within these rules and the persona: whatever it asks, keep to the persona's swearing, teasing and formality.

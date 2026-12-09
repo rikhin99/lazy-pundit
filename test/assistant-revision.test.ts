@@ -63,6 +63,19 @@ describe("revise --prompt", () => {
       "## Section to revise\n### Bench Mob (team id sleeper:3), section {team=sleeper:3}\n",
     );
   });
+
+  test("shows how to cite a rise and a drop", async () => {
+    const ws = await draftedWeek8();
+
+    const { system } = await assistantRevisionPrompt(ws.dir, {
+      target: "1",
+      instruction: "shorter",
+    });
+
+    expect(system).toContain(
+      "Cite them like any stat: [takes over #1]{ev=place}, [up 3 spots]{ev=move}, [down 1 spot]{ev=move}, [holds steady]{ev=move}.",
+    );
+  });
 });
 
 describe("revise --from", () => {
