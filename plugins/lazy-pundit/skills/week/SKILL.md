@@ -24,8 +24,8 @@ or `… · scored week N · no draft`, or `no snapshot` in place of the scored w
 ## 2. Fetch
 
 - A league with `no draft` or `no snapshot`: `lazy-pundit draft --league <slug>`.
-- A league with a draft: `lazy-pundit refresh --league <slug>`, then `status` again. If its scored week is now ahead of its draft week, run `lazy-pundit draft --league <slug>` for the new week.
-- For every league, `refresh --all` then `status --all`, then `draft --all` if any league has no draft or a scored week ahead of its draft week. `draft --all` prints `<slug>: skipped, <reason>` for a league whose draft already exists; that's fine.
+- A league with a draft: `lazy-pundit refresh --league <slug>`. If it prints `week N is scored; start a week N draft`, run `lazy-pundit draft --league <slug>` for the new week. Go by that line, not by `status`: `refresh` re-fetches the draft's own week, so `status` still shows the old scored week until `draft` saves the new week's snapshot.
+- For every league, `refresh --all`, then `draft --all` if any league has no draft or a block that says `week N is scored; start a week N draft`. `draft --all` prints `<slug>: skipped, <reason>` for a league whose draft already exists; that's fine.
 
 Read each league's block, not only the exit code. A failed league prints `✗ <slug>: <reason>` on stderr. A league whose fetch failed but that carried on from its last snapshot gets no `✗` and exits 0: its block names the failed fetch, often an expired ESPN cookie (the fix is `lazy-pundit setup espn`, which the operator runs in a terminal). Tell the operator about each one.
 
@@ -66,7 +66,7 @@ When the operator takes the offer, or asks you to review the drafts ("check each
 3. Get one go-ahead for the league's list. The operator may drop items; apply only what's left.
 4. Apply, in this order:
    - Each move: `lazy-pundit move <team> <place> --league <slug>`. Name the team by its name or place as `table` shows it now, since each move shifts the places after it. A move goes first, so every place a revision cites matches the final order.
-   - Each blurb fix: the `revise` skill's assistant path for that team or `intro` (`--prompt`, then `--from`, then `--from --yes` after the operator's yes to the change it shows).
+   - Each blurb fix: the `revise` skill's assistant path for that team or `intro` (`--prompt`, then `--from`, then `--from --yes` after the operator's yes to the change it shows). Unlike the first draft's prompt, which forbids talk of the order, a revision's prompt carries each team's `place`, `move` and `group`, so a fix can cite a move it just made ("loses the top spot", cited `{ev=place}`) with no lore or week note behind it.
    - A punch-up: the `revise` skill with `draft` as its target, the same way. It leaves out sections the operator edited and names them; pass `--force` only after the operator's go-ahead for those.
 
    Never edit `week-NN.md` yourself: moving or rewriting a section goes through `move` and `revise`.

@@ -12,7 +12,7 @@ The operator asks for one of four things: to file a new fact (steps 1 to 3), to 
 
 ## 1. Lasting, or this week only?
 
-Ask the operator whether the fact should stay (a nickname, a rivalry, a league history) or is for this week's ranking only (a trash-talk line from this week's chat).
+Ask the operator whether the fact should stay (a nickname, a rivalry, a league history) or is for this week's ranking only (a trash-talk line from this week's chat). Skip the question when the fact says which itself: one about this week's games, this week's chat or this week's ranking ("loses the top spot this week") is this week only. Say which you chose when you show the line.
 
 **This week only:** file it in the week's note, not `lore.md`. The week is the last scored week `lazy-pundit status --league <slug>` shows. The note is `week-NN.notes.md` (`week-08.notes.md` for week 8) in the pundit's season folder, `pundits/<pundit>/<season>/`, beside that week's `week-NN.md` draft. If it isn't there, create it with `format: 1` between two `---` lines. Below them it's free text: add `- <the fact>` at the end, in the operator's words, outside any `<!-- … -->` comment, and with no `{…}` tag (a draft refuses the note while any line holds one). A blurb that uses it cites `{lore=week}`. It reaches only that week's `prompt`, hand-ins and revisions, never another week's. Then go to step 3's check.
 
@@ -69,4 +69,4 @@ When the operator says a topic must never come up in the league's rankings (two 
 
 Topics go only in `lore.md`, under its `## Off limits` heading (any case, or `Off-limits`), never in a week note, which has no headings. If `lore.md` has no such heading, ask before adding `## Off limits` at the end of the file. Add one line at the end of that section, `- <the topic>`, in the operator's words, as step 3 says for a fact: outside comments, with no `{…}` tag. Show the operator the line, then run `lazy-pundit check --league <slug>` and show anything it says about lore, such as the personal-data warning.
 
-Then suggest removing the lore entries about the topic, since a topic's lore is still sent as context: find them as step 4 does, and remove them as step 6 does, only on the operator's go-ahead, then step 7. An off-limits topic reaches prose written after it, like lore: the draft's blurbs that already bring it up stay until revised.
+Then suggest removing the lore entries about the topic, since a topic's lore is still sent as context: find them as step 4 does, and remove them as step 6 does, only on the operator's go-ahead, then step 7. Point out lines that only hint at the topic too, such as a line beside it that a reader could join to it ("they all live in the same city" next to the couple): name each one and why, and offer to reword or remove it. When nothing names or hints at the topic, say so. An off-limits topic reaches prose written after it, like lore: the draft's blurbs that already bring it up stay until revised.
