@@ -1336,6 +1336,9 @@ describe("the repo's hooks", () => {
       },
     );
     expect(run.stderr).toContain("npm run -s claims:diff");
+    expect(run.stderr).toContain(
+      "A change only to how the words inside a tag are read needs no plain-prose sentence when the claims diff shows no change: say so in the commit.",
+    );
   });
 
   // In #127 an `echo =====` between two commands stopped the run: zsh reads
