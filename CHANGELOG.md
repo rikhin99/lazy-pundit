@@ -7,6 +7,7 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 ### Fixed
 
 - A movement claim cited as `{ev=move}` is now read by its direction and count, the way an untagged one is. `[down 1 spot]{ev=move}` for a team that dropped a place is verified, so a revision citing a drop no longer fails the gate. A claim in the wrong direction, such as "down 2 spots" for a team that climbed two, is now wrong instead of verified. "Holds steady", "stays put" and the like are verified for a team that didn't move. A revision's instructions now show a drop next to the rise example. This applies to `check` and every revision.
+- A team whose name is only punctuation, such as `??????`, or ends in punctuation, such as `Go Team Go!`, no longer makes a fresh draft fail its own `check`. The stat line's opponent tag used to come back as a hard "empty tag" or as wrong. Now a tag whose words are exactly a team's name or nickname is checked against that whole name, punctuation included.
 
 ## 0.1.4
 

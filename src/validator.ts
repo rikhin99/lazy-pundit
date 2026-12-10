@@ -15,7 +15,7 @@ import {
   show,
   type Verdict,
 } from "./validator/judge.ts";
-import type { Span } from "./validator/names.ts";
+import { isTeamName, type Span } from "./validator/names.ts";
 import { wrongPlayer } from "./validator/players.ts";
 import { stakesMentions, swears } from "./validator/swears.ts";
 import { type Tag, unwrap } from "./validator/tags.ts";
@@ -135,6 +135,17 @@ function claimWords(text: string): { lead: number; text: string } {
   return { lead, text: text.slice(lead).replace(/[\s,;:.!?]+$/, "") };
 }
 
+/**
+ * Where a tag's claim words sit in its inner text: a team's name or nickname,
+ * spaces at its ends aside, is kept whole, so `??????` or `Go Team Go!` keeps
+ * its punctuation. Any other inner text reads as `claimWords` reads it.
+ */
+function tagWords(ctx: Ctx, inner: string): { lead: number; text: string } {
+  const words = claimWords(inner);
+  const whole = inner.trim();
+  return isTeamName(ctx, whole) ? { ...words, text: whole } : words;
+}
+
 export function validate(input: ValidatorInput): ValidationResult {
   const ctxFor = (
     evidence: EvidencePack,
@@ -155,7 +166,7 @@ export function validate(input: ValidatorInput): ValidationResult {
 
   const found: Claim[] = [];
   for (const tag of tags) {
-    const { lead, text } = claimWords(tag.inner);
+    const { lead, text } = tagWords(ctx, tag.inner);
     found.push({
       text,
       start: tag.plainStart + lead,

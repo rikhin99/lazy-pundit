@@ -501,7 +501,7 @@ An untagged claim whose words match a stat, but not clearly enough to say which 
 A claim with no evidence to check it against, such as a tier claim in a ranking with no groups.
 
 **Empty tag**:
-A tag citing evidence with no words between its brackets, only spaces or punctuation, such as `[ , ]{ev=w10.margin}`. It's a hard problem, listed with the tag as written and not underlined, since there's no claim to check. A lore, stakes or log tag with no words is still checked only for whether its section exists.
+A tag citing evidence with no words between its brackets, only spaces or punctuation, such as `[ , ]{ev=w10.margin}`. It's a hard problem, listed with the tag as written and not underlined, since there's no claim to check. A lore, stakes or log tag with no words is still checked only for whether its section exists. A tag whose words are exactly a team's name or nickname, such as a team named `??????`, isn't empty: its words are checked whole, punctuation included.
 
 ## Problems
 

@@ -217,6 +217,22 @@ describe("draft: a failed fetch", () => {
   });
 });
 
+/** Fear The Turtle at week 8 with Tank Brigade (sleeper:10) named `name` on Sleeper. */
+async function tankBrigadeNamed(name: string) {
+  const { dir, deps: base } = await onStandings(8);
+  const deps: Deps = {
+    ...base,
+    transport: patchingTransport(base.transport, {
+      [`${SLEEPER_API}/league/${FEAR_THE_TURTLE_ID}/users`]: (users) => {
+        for (const u of users)
+          if (u.display_name === "tank_commander")
+            u.metadata = { ...u.metadata, team_name: name };
+      },
+    }),
+  };
+  return { dir, deps };
+}
+
 describe("draft", () => {
   test("writes the ranking file for the last scored week, in standings order", async () => {
     const { dir, deps } = await onStandings(8);
@@ -257,17 +273,7 @@ describe("draft", () => {
   });
 
   test("a Sleeper team name with spaces at its ends is written and checked trimmed", async () => {
-    const { dir, deps: base } = await onStandings(8);
-    const deps: Deps = {
-      ...base,
-      transport: patchingTransport(base.transport, {
-        [`${SLEEPER_API}/league/${FEAR_THE_TURTLE_ID}/users`]: (users) => {
-          for (const u of users)
-            if (u.display_name === "tank_commander")
-              u.metadata = { ...u.metadata, team_name: " Team C " };
-        },
-      }),
-    };
+    const { dir, deps } = await tankBrigadeNamed(" Team C ");
 
     const { path } = await draft(dir, deps);
 
@@ -294,6 +300,21 @@ describe("draft", () => {
     );
     expect(withoutReminder((await check(dir)).problems)).toEqual([]);
   });
+
+  test.each(["??????", "Go Team Go!"])(
+    "a Sleeper team named %s is its opponent's stat-line claim, punctuation included, and checks clean",
+    async (name) => {
+      const { dir, deps } = await tankBrigadeNamed(name);
+
+      const { path } = await draft(dir, deps);
+
+      const text = await readFile(path, "utf8");
+      expect(text).toContain(
+        `[lost to]{ev=w8.result} [${name}]{ev=w8.opponent} by [31.3]{ev=w8.margin}\n`,
+      );
+      expect(withoutReminder((await check(dir)).problems)).toEqual([]);
+    },
+  );
 
   test.each([
     [1, "week-01.md"],

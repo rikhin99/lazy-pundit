@@ -25,6 +25,14 @@ export function overlaps(a: Span, b: Span): boolean {
   return a.start < b.end && b.start < a.end;
 }
 
+/** Whether the text is exactly some team's name or nickname, ignoring case. */
+export function isTeamName(ctx: Ctx, text: string): boolean {
+  const low = normalize(text);
+  return Object.values(ctx.input.nicknames).some((names) =>
+    names.some((n) => normalize(n) === low),
+  );
+}
+
 /** Whether the text names the team by one of its nicknames, as whole words. */
 export function namesTeam(ctx: Ctx, team: TeamId, text: string): boolean {
   const low = normalize(text);

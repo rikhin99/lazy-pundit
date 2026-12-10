@@ -20,6 +20,7 @@ import {
   corrected,
   id,
   week8Evidence,
+  week8Nicknames,
 } from "./support/week8-evidence.ts";
 
 /** What the pundit sees per claim: its text and status. */
@@ -1374,6 +1375,48 @@ describe("an empty tag", () => {
   test("citing evidence that resolves is an empty tag, its text the tag as written", () => {
     expect(only(3, "Won by [ , ]{ev=w8.margin}.")).toEqual([
       ["[ , ]{ev=w8.margin}", "empty-tag", "w8.margin"],
+    ]);
+  });
+});
+
+describe("a tag whose words are a team's name", () => {
+  /** Kim Possible Kicks' blurb with their week-8 opponent, Red Zone Rascals, renamed `name`. */
+  function opponentRenamed(name: string, text: string) {
+    const nicknames = week8Nicknames();
+    nicknames[id(8)] = [name, ...(nicknames[id(8)] ?? []).slice(1)];
+    return only(7, text, { nicknames });
+  }
+
+  test.each(["??????", "Go Team Go!"])(
+    "%s is checked whole, punctuation included",
+    (name) => {
+      expect(
+        opponentRenamed(name, `Played [${name}]{ev=w8.opponent}.`),
+      ).toEqual([[name, "verified", "w8.opponent"]]);
+    },
+  );
+
+  test("matches the name ignoring case and spaces at its ends, words after the tag left out", () => {
+    expect(
+      opponentRenamed(
+        "Go Team Go!",
+        "Played [ go team go! ]{ev=w8.opponent} again.",
+      ),
+    ).toEqual([["go team go!", "verified", "w8.opponent"]]);
+  });
+
+  test.each(["   ", "."])(
+    "[%s] names no team and is still an empty tag",
+    (inner) => {
+      expect(
+        opponentRenamed("??????", `Won by [${inner}]{ev=w8.margin}.`),
+      ).toEqual([[`[${inner}]{ev=w8.margin}`, "empty-tag", "w8.margin"]]);
+    },
+  );
+
+  test("a number's trailing comma is still dropped", () => {
+    expect(only(7, "Scored [101.56,]{ev=w8.points} this week.")).toEqual([
+      ["101.56", "verified", "w8.points"],
     ]);
   });
 });
