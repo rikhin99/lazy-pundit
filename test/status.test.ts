@@ -14,6 +14,7 @@ import {
 import { scriptedLlm } from "./support/llm.ts";
 import {
   atWeek,
+  FAMILY,
   FEAR_THE_TURTLE_ID,
   fearTheTurtle,
   fixedClock,
@@ -23,9 +24,11 @@ import {
   newerSnapshot,
   plainReply,
   published,
+  ROAST,
   week7Corrected,
   withOutputMissing,
   writeLeagueFile,
+  writePersona,
 } from "./support/workspace.ts";
 
 const HUSTLE = "sleeper:9";
@@ -38,6 +41,14 @@ async function listed(week: number) {
     slug: "fear-the-turtle",
     dir: ws.dir,
   });
+  return ws;
+}
+
+/** A listed week-8 draft written in Roast, from the pundit's `persona.md`. */
+async function roastDraft() {
+  const ws = await listed(8);
+  await writePersona(ws.dir, ROAST);
+  await draft(ws.dir, ws.deps);
   return ws;
 }
 
@@ -61,8 +72,29 @@ describe("status", () => {
     const result = await status(dir, deps);
 
     expect(result.line).toBe(
-      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · 0 hard, 1 soft · not published · data unchanged",
+      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · broadcast · 0 hard, 1 soft · not published · data unchanged",
     );
+  });
+
+  test("names the preset the draft was written in", async () => {
+    const { dir, deps } = await roastDraft();
+
+    const result = await status(dir, deps);
+
+    expect(result.line).toBe(
+      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · roast · 0 hard, 1 soft · not published · data unchanged",
+    );
+    expect(result.draft?.persona).toBe("roast");
+  });
+
+  test("keeps the draft's preset after persona.md changes", async () => {
+    const { dir, deps } = await roastDraft();
+    await writePersona(dir, FAMILY);
+
+    const result = await status(dir, deps);
+
+    expect(result.draft?.persona).toBe("roast");
+    expect(result.line).toContain(" · stat lines · roast · ");
   });
 
   test("counts the problems check lists for the same draft", async () => {
@@ -161,7 +193,7 @@ describe("status", () => {
     await published(dir, deps);
 
     expect((await status(dir, deps)).line).toBe(
-      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · 0 hard, 1 soft · published · data unchanged",
+      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · broadcast · 0 hard, 1 soft · published · data unchanged",
     );
 
     const text = await readFile(path, "utf8");
@@ -181,7 +213,7 @@ describe("status", () => {
     await withOutputMissing(dir, deps, "week-08.txt");
 
     expect((await status(dir, deps)).line).toBe(
-      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · 0 hard, 1 soft · published, outputs missing · data unchanged",
+      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · broadcast · 0 hard, 1 soft · published, outputs missing · data unchanged",
     );
   });
 
@@ -265,7 +297,7 @@ describe("status", () => {
     expect(result.lastScoredWeek).toBe(10);
     expect(result.draft?.dataChanged).toBe(false);
     expect(result.line).toBe(
-      "fear-the-turtle · sleeper · scored week 10 (not drafted) · draft week 8 · stat lines · 0 hard, 1 soft · not published · data unchanged",
+      "fear-the-turtle · sleeper · scored week 10 (not drafted) · draft week 8 · stat lines · broadcast · 0 hard, 1 soft · not published · data unchanged",
     );
   });
 
@@ -283,7 +315,7 @@ describe("status", () => {
 
 /** A week-8 draft, and the line `status` gives for it while week 8 is the newest scored. */
 const WEEK_8_LINE =
-  "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · 0 hard, 1 soft · not published · data unchanged";
+  "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · broadcast · 0 hard, 1 soft · not published · data unchanged";
 
 /**
  * A week-8 draft that `refresh` re-fetched once week 9 was scored: the fetch
@@ -305,7 +337,7 @@ describe("status after a refresh saw a later scored week", () => {
 
     expect(result.lastScoredWeek).toBe(9);
     expect(result.line).toBe(
-      "fear-the-turtle · sleeper · scored week 9 (not drafted) · draft week 8 · stat lines · 0 hard, 1 soft · not published · data unchanged",
+      "fear-the-turtle · sleeper · scored week 9 (not drafted) · draft week 8 · stat lines · broadcast · 0 hard, 1 soft · not published · data unchanged",
     );
   });
 
@@ -316,7 +348,7 @@ describe("status after a refresh saw a later scored week", () => {
     const result = await status(dir, deps);
 
     expect(result.line).toBe(
-      "fear-the-turtle · sleeper · scored week 9 · draft week 9 · stat lines · 0 hard, 1 soft · not published · data unchanged",
+      "fear-the-turtle · sleeper · scored week 9 · draft week 9 · stat lines · broadcast · 0 hard, 1 soft · not published · data unchanged",
     );
   });
 

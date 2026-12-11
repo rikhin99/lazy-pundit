@@ -11,6 +11,7 @@ import type { Deps } from "./deps.ts";
 import type { League } from "./league.ts";
 import { type ProseSource, proseSourceOf } from "./llm-prose-file.ts";
 import { newestScoredWeek } from "./newest-scored-week.ts";
+import type { PresetName } from "./persona.ts";
 import { type PublishState, publishStateOf } from "./publish.ts";
 import { lastCompleteSnapshot } from "./refresh.ts";
 import { llmProseFile } from "./revise.ts";
@@ -33,6 +34,8 @@ export interface LeagueStatus {
   draft?: {
     week: number;
     proseSource: ProseSource;
+    /** The preset of the persona the draft was written in, from its front matter. */
+    persona: PresetName;
     /** How many hard and soft problems `check` lists for it. */
     problems: { hard: number; soft: number };
     publishState: PublishState;
@@ -80,6 +83,7 @@ export async function status(
   const draft = {
     week: checked.week,
     proseSource: await draftProseSource(checked),
+    persona: checked.ranking.meta.persona.preset,
     problems: { hard: count("hard"), soft: count("soft") },
     publishState: await publishStateOf(checked),
     dataChanged: last !== undefined && dataChanged(checked, last.league),
@@ -91,6 +95,7 @@ export async function status(
     notDrafted ? `${scored} (not drafted)` : scored,
     `draft week ${draft.week}`,
     draft.proseSource,
+    draft.persona,
     `${draft.problems.hard} hard, ${draft.problems.soft} soft`,
     draft.publishState,
     draft.dataChanged ? "data changed" : "data unchanged",

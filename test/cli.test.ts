@@ -757,7 +757,7 @@ test("status with --league prints the league's status line, with no replay to fe
   expect({ code, stdout }).toEqual({
     code: 0,
     stdout:
-      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · 0 hard, 1 soft · not published · data unchanged\n",
+      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · broadcast · 0 hard, 1 soft · not published · data unchanged\n",
   });
 });
 
@@ -779,7 +779,7 @@ test("status --all prints each listed league's line in order from any folder, a 
   expect(result).toEqual({
     code: 1,
     stdout:
-      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · 0 hard, 1 soft · not published · data unchanged\n" +
+      "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · broadcast · 0 hard, 1 soft · not published · data unchanged\n" +
       "undrafted · sleeper · no snapshot · no draft\n",
     stderr: `✗ gone: No workspace.md in ${gone}\n`,
   });

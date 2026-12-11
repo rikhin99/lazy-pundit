@@ -417,7 +417,7 @@ Where a ranking week's draft stands against its frozen copy: "published" when th
 A file publishing writes from the frozen copy for the league to see: the plain text `week-NN.txt` and a style page for each publish style. A style image isn't one.
 
 **Status line**:
-The one line `status` prints of where a league stands: its league slug, platform, last scored week (the snapshots' on disk, or the newest scored week `refresh` recorded when that's later, marked `(not drafted)` when it's later than the draft's week), the latest draft's week, prose source, hard and soft problem counts, publish state, and whether a newer snapshot on disk has data changes against the draft's. It reads the league workspace alone and never fetches.
+The one line `status` prints of where a league stands: its league slug, platform, last scored week (the snapshots' on disk, or the newest scored week `refresh` recorded when that's later, marked `(not drafted)` when it's later than the draft's week), the latest draft's week, prose source, the preset of the persona it was written in, hard and soft problem counts, publish state, and whether a newer snapshot on disk has data changes against the draft's. It reads the league workspace alone and never fetches.
 
 **Edition**:
 How many times a ranking week has been published: 1 on the first publish, one more on each republish. Publishing a week that is published, outputs missing isn't a republish: it writes only the missing published outputs and keeps the edition.

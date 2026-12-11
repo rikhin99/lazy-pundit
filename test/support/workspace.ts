@@ -186,6 +186,12 @@ export async function writePersona(dir: string, text: string): Promise<void> {
   await writeFile(join(dir, "pundits", "rikhin", "persona.md"), text);
 }
 
+/** A Roast `persona.md`, as the preset comes. */
+export const ROAST = "---\nformat: 1\npreset: roast\n---\n";
+
+/** A Family `persona.md`, as the preset comes. */
+export const FAMILY = "---\nformat: 1\npreset: family\n---\n";
+
 /** A Roast `persona.md` that relaxes the family league. */
 export const RELAXED_ROAST =
   "---\nformat: 1\npreset: roast\nfamily-league: relaxed\n---\n";

@@ -6,6 +6,7 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 
 ### Changed
 
+- `status` names the persona preset the latest draft was written in, after who wrote its blurbs: `… · draft week 13 · assistant · roast · 0 hard, 1 soft · …`. It's the draft's own persona, so after you switch presets in `persona.md` the line keeps the old one until the next draft.
 - `status` now shows a scored week that `refresh` has seen, before `draft` has run for it. After `refresh` prints `week 13 is scored; start a week 13 draft`, `status` reads `scored week 13 (not drafted) · draft week 12` where it used to keep reading `scored week 12`. The mark goes away once the week-13 draft exists. `refresh` keeps the week in a new file, `.snapshots/scored-week.md`, in the workspace's snapshots folder.
 
 ### Fixed

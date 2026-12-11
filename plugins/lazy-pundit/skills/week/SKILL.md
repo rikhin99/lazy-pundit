@@ -17,9 +17,9 @@ Every command runs from any folder with `--league <slug>`. The leagues are the s
 
 Run `lazy-pundit status` (`--league <slug>` for each league, or `--all`). Each line reads:
 
-`<slug> · <platform> · scored week N · draft week M · <prose source> · H hard, S soft · <publish state> · data changed|data unchanged`
+`<slug> · <platform> · scored week N · draft week M · <prose source> · <preset> · H hard, S soft · <publish state> · data changed|data unchanged`
 
-or `… · scored week N · no draft`, or `no snapshot` in place of the scored week. `status` fetches nothing, so its scored week is the last one on disk or the newest one an earlier `refresh` saw. `scored week N (not drafted) · draft week M` means week N is scored but has no draft yet.
+or `… · scored week N · no draft`, or `no snapshot` in place of the scored week. `status` fetches nothing, so its scored week is the last one on disk or the newest one an earlier `refresh` saw. `scored week N (not drafted) · draft week M` means week N is scored but has no draft yet. `<preset>` is the persona preset the draft was written in (`broadcast`, `family`, `banter` or `roast`), from the draft itself, so a change to `persona.md` shows only after the next draft.
 
 ## 2. Fetch
 
