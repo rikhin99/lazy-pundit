@@ -4,6 +4,10 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 
 ## 0.1.5
 
+### Changed
+
+- `status` now shows a scored week that `refresh` has seen, before `draft` has run for it. After `refresh` prints `week 13 is scored; start a week 13 draft`, `status` reads `scored week 13 (not drafted) · draft week 12` where it used to keep reading `scored week 12`. The mark goes away once the week-13 draft exists. `refresh` keeps the week in a new file, `.snapshots/scored-week.md`, in the workspace's snapshots folder.
+
 ### Fixed
 
 - `revise` prints a team's name as the platform has it. A team named `team c` used to show as `Team c's blurb:` above its change, and in a whole-draft revision's list of sections left failing the check. Now it reads `team c's blurb:`. The week intro still reads `The week intro:`.

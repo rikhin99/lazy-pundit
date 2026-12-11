@@ -10,6 +10,7 @@ import { diff } from "./data-diff.ts";
 import type { Deps } from "./deps.ts";
 import type { League } from "./league.ts";
 import { type ProseSource, proseSourceOf } from "./llm-prose-file.ts";
+import { newestScoredWeek } from "./newest-scored-week.ts";
 import { type PublishState, publishStateOf } from "./publish.ts";
 import { lastCompleteSnapshot } from "./refresh.ts";
 import { llmProseFile } from "./revise.ts";
@@ -22,7 +23,11 @@ export type { ProseSource, PublishState };
 export interface LeagueStatus {
   slug: string;
   platform: Platform;
-  /** The last scored week in the last complete snapshot on disk, or none without one. */
+  /**
+   * The newer of the last complete snapshot's last scored week and the newest
+   * scored week `refresh` recorded, or none without either. The line marks it
+   * `(not drafted)` when it's later than the draft's week.
+   */
   lastScoredWeek?: number;
   /** The latest draft, or none when the season has no draft. */
   draft?: {
@@ -50,23 +55,23 @@ export async function status(
   const ws = await readWorkspace(workspaceDir);
   const slug = await slugOf(workspaceDir, deps);
   const last = await lastCompleteSnapshot(ws);
-  const lastScoredWeek = last?.league.lastScoredWeek;
+  const lastScoredWeek = laterWeek(
+    last?.league.lastScoredWeek,
+    await newestScoredWeek(ws),
+  );
   const platform = ws.season.platform;
-  const columns = [
-    slug,
-    platform,
+  const scored =
     lastScoredWeek === undefined
       ? "no snapshot"
-      : `scored week ${lastScoredWeek}`,
-  ];
+      : `scored week ${lastScoredWeek}`;
   const shown = {
     slug,
     platform,
     ...(lastScoredWeek !== undefined && { lastScoredWeek }),
   };
+  const head = [slug, platform];
   if ((await latestDraftWeekIn(rankingsDir(ws))) === undefined) {
-    columns.push("no draft");
-    return { ...shown, line: columns.join(" · ") };
+    return { ...shown, line: [...head, scored, "no draft"].join(" · ") };
   }
 
   const checked = await checkDraft(workspaceDir, { autoTag: false });
@@ -79,14 +84,27 @@ export async function status(
     publishState: await publishStateOf(checked),
     dataChanged: last !== undefined && dataChanged(checked, last.league),
   };
-  columns.push(
+  const notDrafted =
+    lastScoredWeek !== undefined && lastScoredWeek > draft.week;
+  const columns = [
+    ...head,
+    notDrafted ? `${scored} (not drafted)` : scored,
     `draft week ${draft.week}`,
     draft.proseSource,
     `${draft.problems.hard} hard, ${draft.problems.soft} soft`,
     draft.publishState,
     draft.dataChanged ? "data changed" : "data unchanged",
-  );
+  ];
   return { ...shown, draft, line: columns.join(" · ") };
+}
+
+/** The later of two weeks, either of which may be missing. */
+function laterWeek(
+  a: number | undefined,
+  b: number | undefined,
+): number | undefined {
+  if (a === undefined) return b;
+  return b === undefined ? a : Math.max(a, b);
 }
 
 /**

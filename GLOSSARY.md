@@ -308,6 +308,9 @@ The week a ranking is labelled with: the most recent scored week in its data whe
 A week the platform has finished scoring. Until then the week is in progress and its results aren't evidence. A scored week can still change through stat corrections, and nothing signals when they stop.
 _Avoid_: Final week
 
+**Newest scored week**:
+The latest scored week a fetch has seen. When `refresh` sees one later than the draft's week but saves no snapshot, it records it in `.snapshots/scored-week.md` for that league season, so the status line can show it before `draft` saves a snapshot of it.
+
 **In-progress week**:
 The week the platform hasn't finished scoring yet. A routine fetch always asks for it, but its results aren't evidence. Drafting while one is in progress warns and builds through the last scored week; `--include-in-progress` adds its own week's stats as evidence for provisional claims, recorded in the draft as `in_progress_week`, and tells the LLM that week's scores can still change, so it gives no result for it.
 
@@ -414,7 +417,7 @@ Where a ranking week's draft stands against its frozen copy: "published" when th
 A file publishing writes from the frozen copy for the league to see: the plain text `week-NN.txt` and a style page for each publish style. A style image isn't one.
 
 **Status line**:
-The one line `status` prints of where a league stands: its league slug, platform, last scored week in the snapshots on disk, the latest draft's week, prose source, hard and soft problem counts, publish state, and whether a newer snapshot on disk has data changes against the draft's. It reads the league workspace alone and never fetches.
+The one line `status` prints of where a league stands: its league slug, platform, last scored week (the snapshots' on disk, or the newest scored week `refresh` recorded when that's later, marked `(not drafted)` when it's later than the draft's week), the latest draft's week, prose source, hard and soft problem counts, publish state, and whether a newer snapshot on disk has data changes against the draft's. It reads the league workspace alone and never fetches.
 
 **Edition**:
 How many times a ranking week has been published: 1 on the first publish, one more on each republish. Publishing a week that is published, outputs missing isn't a republish: it writes only the missing published outputs and keeps the edition.

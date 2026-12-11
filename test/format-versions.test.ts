@@ -11,6 +11,7 @@ import { FORMAT } from "../src/index.ts";
 import { leagueFileSchema } from "../src/league-file.ts";
 import { llmProseFileSchema } from "../src/llm-prose-file.ts";
 import { loreSchema } from "../src/lore.ts";
+import { newestScoredWeekSchema } from "../src/newest-scored-week.ts";
 import { personaSchema } from "../src/persona.ts";
 import { punditSettingsSchema } from "../src/pundit-settings.ts";
 import { metaSchema } from "../src/ranking-file.ts";
@@ -41,7 +42,9 @@ const RECORDED = {
     // 2026-11-30 (#162): the LLM prose file takes an optional `assistant`
     // list, so every earlier file is still valid under it. Replaced again
     // 2026-12-02 (#165): a week note is a new file, so no earlier file changes.
-    1: "333b890bf45a5458c78efc3eb738ecc0a440a3394717f3753f0bc575b0cd1050",
+    // Replaced again 2026-12-11 (#201): `.snapshots/scored-week.md` is a new
+    // file, so no earlier file changes.
+    1: "fa3f96932c95448a9c4ca5a5f382862818453c2003ae29aedf77bed218564538",
   } as Record<number, string>,
   SNAPSHOT_FORMAT: {
     1: "12433ddcbaaed4fcea883fea30927bac312c0ec35c823167a93c480e8e79fd42",
@@ -69,6 +72,7 @@ test.each([
       leagueFileSchema,
       llmProseFileSchema,
       weekNoteSchema,
+      newestScoredWeekSchema,
     ),
   ],
   ["SNAPSHOT_FORMAT", SNAPSHOT_FORMAT, shapeHash(manifestSchema)],

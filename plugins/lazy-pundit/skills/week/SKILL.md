@@ -19,12 +19,12 @@ Run `lazy-pundit status` (`--league <slug>` for each league, or `--all`). Each l
 
 `<slug> · <platform> · scored week N · draft week M · <prose source> · H hard, S soft · <publish state> · data changed|data unchanged`
 
-or `… · scored week N · no draft`, or `no snapshot` in place of the scored week. `status` fetches nothing, so its scored week is the last one on disk.
+or `… · scored week N · no draft`, or `no snapshot` in place of the scored week. `status` fetches nothing, so its scored week is the last one on disk or the newest one an earlier `refresh` saw. `scored week N (not drafted) · draft week M` means week N is scored but has no draft yet.
 
 ## 2. Fetch
 
 - A league with `no draft` or `no snapshot`: `lazy-pundit draft --league <slug>`.
-- A league with a draft: `lazy-pundit refresh --league <slug>`. If it prints `week N is scored; start a week N draft`, run `lazy-pundit draft --league <slug>` for the new week. Go by that line, not by `status`: `refresh` re-fetches the draft's own week, so `status` still shows the old scored week until `draft` saves the new week's snapshot.
+- A league with a draft: `lazy-pundit refresh --league <slug>`. If it prints `week N is scored; start a week N draft`, run `lazy-pundit draft --league <slug>` for the new week. Go by that line: after it, `status` shows the same week as `scored week N (not drafted)`.
 - For every league, `refresh --all`, then `draft --all` if any league has no draft or a block that says `week N is scored; start a week N draft`. `draft --all` prints `<slug>: skipped, <reason>` for a league whose draft already exists; that's fine.
 
 Read each league's block, not only the exit code. A failed league prints `✗ <slug>: <reason>` on stderr. A league whose fetch failed but that carried on from its last snapshot gets no `✗` and exits 0: its block names the failed fetch, often an expired ESPN cookie (the fix is `lazy-pundit setup espn`, which the operator runs in a terminal). Tell the operator about each one.

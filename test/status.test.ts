@@ -1,4 +1,4 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { listWorkspace } from "../src/config.ts";
@@ -13,6 +13,7 @@ import {
 } from "../src/index.ts";
 import { scriptedLlm } from "./support/llm.ts";
 import {
+  atWeek,
   FEAR_THE_TURTLE_ID,
   fearTheTurtle,
   fixedClock,
@@ -263,6 +264,9 @@ describe("status", () => {
 
     expect(result.lastScoredWeek).toBe(10);
     expect(result.draft?.dataChanged).toBe(false);
+    expect(result.line).toBe(
+      "fear-the-turtle · sleeper · scored week 10 (not drafted) · draft week 8 · stat lines · 0 hard, 1 soft · not published · data unchanged",
+    );
   });
 
   test("an unlisted workspace goes by its folder's name", async () => {
@@ -275,6 +279,114 @@ describe("status", () => {
       `${basename(dir)} · sleeper · no snapshot · no draft`,
     );
   });
+});
+
+/** A week-8 draft, and the line `status` gives for it while week 8 is the newest scored. */
+const WEEK_8_LINE =
+  "fear-the-turtle · sleeper · scored week 8 · draft week 8 · stat lines · 0 hard, 1 soft · not published · data unchanged";
+
+/**
+ * A week-8 draft that `refresh` re-fetched once week 9 was scored: the fetch
+ * changes nothing through week 8, so no week-9 snapshot is saved.
+ */
+async function refreshedAtWeek9() {
+  const ws = await listed(8);
+  const { path } = await draft(ws.dir, ws.deps);
+  await refresh(ws.dir, atWeek(ws.deps, 9));
+  const recorded = join(ws.dir, ".snapshots", "scored-week.md");
+  return { ...ws, path, recorded };
+}
+
+describe("status after a refresh saw a later scored week", () => {
+  test("shows the week refresh saw, not drafted, beside the draft's week", async () => {
+    const { dir, deps } = await refreshedAtWeek9();
+
+    const result = await status(dir, deps);
+
+    expect(result.lastScoredWeek).toBe(9);
+    expect(result.line).toBe(
+      "fear-the-turtle · sleeper · scored week 9 (not drafted) · draft week 8 · stat lines · 0 hard, 1 soft · not published · data unchanged",
+    );
+  });
+
+  test("drops the mark once that week is drafted", async () => {
+    const { dir, deps } = await refreshedAtWeek9();
+    await draft(dir, atWeek(deps, 9));
+
+    const result = await status(dir, deps);
+
+    expect(result.line).toBe(
+      "fear-the-turtle · sleeper · scored week 9 · draft week 9 · stat lines · 0 hard, 1 soft · not published · data unchanged",
+    );
+  });
+
+  test("with no draft, shows the week refresh saw", async () => {
+    const { dir, deps, path } = await refreshedAtWeek9();
+    await rm(path);
+
+    const result = await status(dir, deps);
+
+    expect(result.line).toBe(
+      "fear-the-turtle · sleeper · scored week 9 · no draft",
+    );
+  });
+
+  test("a refresh that finds no later week leaves the line as it was", async () => {
+    const { dir, deps } = await listed(8);
+    await draft(dir, deps);
+    await refresh(dir, atWeek(deps, 8));
+
+    const result = await status(dir, deps);
+
+    expect(result.line).toBe(WEEK_8_LINE);
+  });
+
+  test("a week recorded for another season is left out", async () => {
+    const { dir, deps, recorded } = await refreshedAtWeek9();
+    const text = await readFile(recorded, "utf8");
+    await writeFile(
+      recorded,
+      text.replace(/season: "?\d{4}"?/, 'season: "2019"'),
+    );
+
+    const result = await status(dir, deps);
+
+    expect(result.line).toBe(WEEK_8_LINE);
+  });
+
+  test("a recorded week whose file doesn't parse is left out", async () => {
+    const { dir, deps, recorded } = await refreshedAtWeek9();
+    await writeFile(recorded, "---\nscored_week: [\n---\n");
+
+    const result = await status(dir, deps);
+
+    expect(result.line).toBe(WEEK_8_LINE);
+  });
+
+  test("a recorded week that isn't a week is left out", async () => {
+    const { dir, deps, recorded } = await refreshedAtWeek9();
+    const text = await readFile(recorded, "utf8");
+    await writeFile(
+      recorded,
+      text.replace("scored_week: 9", "scored_week: soon"),
+    );
+
+    const result = await status(dir, deps);
+
+    expect(result.line).toBe(WEEK_8_LINE);
+  });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a recorded week whose file can't be opened is left out",
+    async () => {
+      const { dir, deps, recorded } = await refreshedAtWeek9();
+      await chmod(recorded, 0o000);
+
+      const result = await status(dir, deps);
+
+      expect(result.line).toBe(WEEK_8_LINE);
+    },
+  );
 });
 
 const KEY = "sk-ant-api03-test-key";

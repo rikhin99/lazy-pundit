@@ -15,6 +15,7 @@ import { fetchEspn } from "./espn/fetcher.ts";
 import { type FrontMatterValue, setFrontMatterValue } from "./front-matter.ts";
 import type { League } from "./league.ts";
 import { freshClashWarning, validatorNames } from "./lore.ts";
+import { recordNewestScoredWeek } from "./newest-scored-week.ts";
 import { normalizeSnapshot } from "./normalize.ts";
 import { startingOrder } from "./power-score.ts";
 import { loadPunditSettings, methodForWeek } from "./pundit-settings.ts";
@@ -119,6 +120,11 @@ export async function refresh(
       text = setOrder(text, checked.league);
     }
     if (text !== checked.text) await writeWorkspaceFile(checked.path, text);
+    // No snapshot is saved, so the week is recorded for `status`, which
+    // fetches nothing.
+    if (outcome.scoredWeek !== undefined) {
+      await recordNewestScoredWeek(ws, outcome.scoredWeek);
+    }
     const { problems, warnings } = methodChanged
       ? await checkDraft(workspaceDir, { autoTag: false })
       : checked;
@@ -155,6 +161,7 @@ export async function refresh(
     ...(meta.earlier_snapshots ?? []),
     meta.snapshot,
   ]);
+  // The new snapshot holds the newest scored week, so `status` reads it there.
   await writeWorkspaceFile(checked.path, text);
 
   const refreshed = await checkDraft(workspaceDir, { autoTag: false });
