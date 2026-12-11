@@ -29,6 +29,7 @@ import {
   published,
   rankingsDir,
   silentOn,
+  teamNamed,
   withoutPublishRecord,
   withoutReminder,
 } from "./support/workspace.ts";
@@ -222,13 +223,7 @@ async function tankBrigadeNamed(name: string) {
   const { dir, deps: base } = await onStandings(8);
   const deps: Deps = {
     ...base,
-    transport: patchingTransport(base.transport, {
-      [`${SLEEPER_API}/league/${FEAR_THE_TURTLE_ID}/users`]: (users) => {
-        for (const u of users)
-          if (u.display_name === "tank_commander")
-            u.metadata = { ...u.metadata, team_name: name };
-      },
-    }),
+    transport: teamNamed(base.transport, "tank_commander", name),
   };
   return { dir, deps };
 }

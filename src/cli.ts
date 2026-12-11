@@ -447,9 +447,22 @@ program
     });
   });
 
+/**
+ * A revised section's label to start a line: the intro's capitalised, and a
+ * team's name as the platform has it, lower case too (`team c's blurb`).
+ */
+function sectionLabel({
+  section,
+  what,
+}: Pick<RevisionChange, "section" | "what">): string {
+  return section === "intro"
+    ? `${what.charAt(0).toUpperCase()}${what.slice(1)}`
+    : what;
+}
+
 /** A revision's change: the section's lines as they stand, then as revised. */
 function printChange(change: RevisionChange): void {
-  console.log(`${change.what.charAt(0).toUpperCase()}${change.what.slice(1)}:`);
+  console.log(`${sectionLabel(change)}:`);
   for (const line of change.before ? change.before.split("\n") : []) {
     console.log(styleText("red", `- ${line}`));
   }
@@ -478,7 +491,7 @@ function printDraftRevision(revision: DraftRevision, decliner: string): void {
       `Left as ${failed.length === 1 ? "it was" : "they were"}, failing the check:`,
     );
     for (const f of failed) {
-      console.log(`  ${f.what.charAt(0).toUpperCase()}${f.what.slice(1)}:`);
+      console.log(`  ${sectionLabel(f)}:`);
       for (const c of f.complaints) console.log(`    - ${c}`);
     }
   }

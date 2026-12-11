@@ -116,6 +116,7 @@ The seams, and the helpers each one uses:
   - `onStandings(week)` is the same with the pundit settings on the standings method, for literals that follow a team's place.
   - `rankingsDir(dir)` finds the files.
   - `atWeek(deps, week)` replays a later week, to publish one week and draft the next in the same workspace.
+  - `teamNamed(transport, owner, name)` renames the team of the Sleeper user whose `display_name` is `owner` (`tank_commander` is Tank Brigade, `hail_mary_hal` Hail Mary Hustle), for a name the fixture lacks.
   - `preseason(deps, patch?)` makes week 1's replay a preseason (no scored week, every roster's record and points zeroed, then `patch`'s league and roster changes); `preseasonReplay(patch?)` writes it as a snapshot and gives the folder for the CLI's `LAZY_PUNDIT_REPLAY`; `preseasonDraft(patch?)` drafts Fear The Turtle at week 0 from it and gives the workspace with the draft's result and text.
   - `published(dir, deps)` publishes and fails the test if it's held back.
   - `withOutputMissing(dir, deps, file)` publishes with a folder at `file` in the rankings folder, so that output's write fails after the freeze, then removes the folder: the week is published, outputs missing.

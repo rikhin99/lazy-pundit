@@ -461,6 +461,24 @@ export function patchingTransport(
 }
 
 /**
+ * Wraps a Fear The Turtle replay so the team of the Sleeper user `owner`
+ * (a `display_name`, such as `tank_commander`) is named `name`.
+ */
+export function teamNamed(
+  inner: Transport,
+  owner: string,
+  name: string,
+): Transport {
+  return patchingTransport(inner, {
+    [`${SLEEPER_API}/league/${FEAR_THE_TURTLE_ID}/users`]: (users) => {
+      for (const u of users)
+        if (u.display_name === owner)
+          u.metadata = { ...u.metadata, team_name: name };
+    },
+  });
+}
+
+/**
  * The week intro's correction line for week 7's Rascals–Hustle result
  * (Red Zone Rascals 111.58, Hail Mary Hustle 101.28) flipped by
  * `week7Corrected`'s default.

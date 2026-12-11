@@ -35,6 +35,7 @@ import {
   preseasonReplay,
   rankingsDir,
   statCorrection,
+  teamNamed,
   teamSection,
   WEEKS,
   week8Frozen,
@@ -600,6 +601,44 @@ test("revise draft --from writes the passing sections, lists the failing one and
   );
   expect(teamSection(await readFile(path, "utf8"), "sleeper:3")).toBe(
     "Steady as ever this week.",
+  );
+});
+
+/** Week 8 drafted with no key, Hail Mary Hustle (sleeper:9) named `team c` on the platform. */
+async function draftedWithTeamC() {
+  const { dir, deps } = await fearTheTurtle(8);
+  deps.transport = teamNamed(deps.transport, "hail_mary_hal", "team c");
+  await draft(dir, deps);
+  return dir;
+}
+
+test("a revision prints a lower-case team's name as the platform has it, and the intro's label capitalised", async () => {
+  const dir = await draftedWithTeamC();
+  await writeFile(join(dir, "team.md"), "## {team=sleeper:9}\nStill going.\n");
+  await writeFile(join(dir, "intro.md"), "## {intro}\nA quiet week.\n");
+
+  const team = await cli(dir, ["revise", "team c", "--from", "team.md", "-y"]);
+  const intro = await cli(dir, ["revise", "intro", "--from", "intro.md", "-y"]);
+
+  expect(team.code).toBe(0);
+  expect(team.stdout).toMatch(/^team c's blurb:\n/);
+  expect(intro.code).toBe(0);
+  expect(intro.stdout).toMatch(/^The week intro:\n/);
+});
+
+test("a whole-draft revision lists a lower-case team's failing blurb by its name as the platform has it", async () => {
+  const dir = await draftedWithTeamC();
+  await writeFile(
+    join(dir, "reply.md"),
+    `${await plainReply({ leaveOut: "sleeper:9" })}\n\n## {team=sleeper:9}\nThey sit at [2-6]{ev=record}.\n`,
+  );
+
+  const { stdout } = await cli(dir, [
+    ...["revise", "draft", "--from", "reply.md", "--yes"],
+  ]);
+
+  expect(stdout).toContain(
+    "Left as it was, failing the check:\n  team c's blurb:\n",
   );
 });
 
