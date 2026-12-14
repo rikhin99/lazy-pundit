@@ -22,7 +22,7 @@ import {
   statsTable,
 } from "../src/index.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
-import { draftedWeek8 } from "./support/revision.ts";
+import { draftedWeek8, KEY } from "./support/revision.ts";
 import {
   draftAndProse,
   FEAR_THE_TURTLE_ID,
@@ -417,7 +417,7 @@ test("revise with no key, or a target no team matches, prints the refusal, fails
 
   const noKey = await cli(dir, ["revise", "Bench Mob", "make it meaner"]);
   const noTeam = await cli(dir, ["revise", "Bench Mobb", "x"], "", undefined, {
-    ANTHROPIC_API_KEY: "sk-ant-api03-test-key",
+    ANTHROPIC_API_KEY: KEY,
   });
 
   expect(noKey.code).toBe(1);
@@ -452,7 +452,7 @@ test("revise at the spend cap prints the stop with its fix on a line of its own,
   const home = await homeAtCap();
 
   const { code, stdout } = await cli(dir, ["revise", "1", "x"], "", home, {
-    ANTHROPIC_API_KEY: "sk-ant-api03-test-key",
+    ANTHROPIC_API_KEY: KEY,
   });
 
   expect(code).toBe(1);
@@ -478,7 +478,7 @@ test("prompt, draft --from and every revise path refuse a draft older than the l
   // At the spend cap, so a provider revise that got past the refusal would
   // stop before any call.
   const home = await homeAtCap();
-  const keyed = { ANTHROPIC_API_KEY: "sk-ant-api03-test-key" };
+  const keyed = { ANTHROPIC_API_KEY: KEY };
 
   const runs = [
     await cli(dir, ["prompt"]),

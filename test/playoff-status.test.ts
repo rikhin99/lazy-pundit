@@ -13,7 +13,7 @@ import {
   type TeamId,
   validate,
 } from "../src/index.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { withKey } from "./support/revision.ts";
 import {
   committed,
   fearTheTurtle,
@@ -319,9 +319,7 @@ describe("playoff status and the LLM", () => {
       ),
     ].join("\n\n");
     const { dir, deps } = await fearTheTurtle(14);
-    const llm = scriptedLlm(reply);
-    deps.llm = llm;
-    deps.env.anthropicApiKey = "sk-ant-api03-test-key";
+    const { llm } = await withKey(deps, reply);
 
     await draft(dir, deps);
 
@@ -347,9 +345,7 @@ describe("playoff status and the LLM", () => {
       ),
     ].join("\n\n");
     const { dir, deps } = await fearTheTurtle(15);
-    const llm = scriptedLlm(reply);
-    deps.llm = llm;
-    deps.env.anthropicApiKey = "sk-ant-api03-test-key";
+    const { llm } = await withKey(deps, reply);
 
     await draft(dir, deps);
 

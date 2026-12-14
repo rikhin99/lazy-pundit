@@ -5,6 +5,7 @@ import {
   LlmError,
   type TransportRequest,
 } from "../src/index.ts";
+import { KEY } from "./support/revision.ts";
 
 /** A transport that answers every request with one status and JSON body. */
 function answering(status: number, body: unknown) {
@@ -35,7 +36,7 @@ test("posts the system prompt and one user message to the Messages API with the 
   });
 
   const reply = await anthropicLlm(transport).write({
-    key: "sk-ant-test",
+    key: KEY,
     model: "claude-sonnet-5-5",
     system: "You are a pundit.",
     prompt: "Week 8.",
@@ -51,7 +52,7 @@ test("posts the system prompt and one user message to the Messages API with the 
   expect(req.url).toBe(`${ANTHROPIC_API}/messages`);
   expect(req.method).toBe("POST");
   expect(req.headers).toMatchObject({
-    "x-api-key": "sk-ant-test",
+    "x-api-key": KEY,
     "anthropic-version": "2023-06-01",
     "content-type": "application/json",
   });

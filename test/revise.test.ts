@@ -11,7 +11,7 @@ import {
 } from "../src/index.ts";
 import { parseLlmProseFile } from "../src/llm-prose-file.ts";
 import type { Scripted } from "./support/llm.ts";
-import { draftedWithKey, KEY, withKey } from "./support/revision.ts";
+import { draftedWithKey, giveKey, withKey } from "./support/revision.ts";
 import {
   atWeek,
   draftAndProse,
@@ -486,7 +486,7 @@ describe("revise refuses before any call", () => {
     const ws = await fearTheTurtle(1);
     ws.deps = preseason(ws.deps);
     const { path } = await draft(ws.dir, ws.deps);
-    ws.deps.env.anthropicApiKey = KEY;
+    giveKey(ws.deps);
 
     await refused(
       { ...ws, path },

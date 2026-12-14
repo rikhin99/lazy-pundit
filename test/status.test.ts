@@ -11,7 +11,7 @@ import {
   refresh,
   status,
 } from "../src/index.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { keyedCopy, withKey } from "./support/revision.ts";
 import {
   atWeek,
   FAMILY,
@@ -123,8 +123,7 @@ describe("status", () => {
 
   test("a draft the LLM provider wrote shows LLM", async () => {
     const { dir, deps } = await listed(8);
-    deps.llm = scriptedLlm(await plainReply());
-    deps.env.anthropicApiKey = KEY;
+    await withKey(deps, await plainReply());
     await draft(dir, deps);
 
     const { draft: shown } = await status(dir, deps);
@@ -156,8 +155,7 @@ describe("status", () => {
 
   test("a provider draft with one section handed in shows mixed", async () => {
     const { dir, deps } = await listed(8);
-    deps.llm = scriptedLlm(await plainReply());
-    deps.env.anthropicApiKey = KEY;
+    await withKey(deps, await plainReply());
     await draft(dir, deps);
     await handInBlurb(dir, HUSTLE, "Mine, all mine.");
 
@@ -168,11 +166,8 @@ describe("status", () => {
 
   test("an LLM prose file left by an earlier draft of the week doesn't count", async () => {
     const { dir, deps } = await listed(8);
-    const { path } = await draft(dir, {
-      ...deps,
-      llm: scriptedLlm(await plainReply()),
-      env: { ...deps.env, anthropicApiKey: KEY },
-    });
+    const keyed = await keyedCopy(deps, await plainReply());
+    const { path } = await draft(dir, keyed.deps);
     const prose = await readFile(llmProsePath(path), "utf8");
     await rm(path);
     // A no-key draft made later, which writes no LLM prose file of its own.
@@ -420,5 +415,3 @@ describe("status after a refresh saw a later scored week", () => {
     },
   );
 });
-
-const KEY = "sk-ant-api03-test-key";

@@ -10,7 +10,7 @@ import {
   WorkspaceFileError,
 } from "../src/index.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { withKey } from "./support/revision.ts";
 import {
   atWeek,
   FEAR_THE_TURTLE_ID,
@@ -87,11 +87,10 @@ async function stakesDraft(opts: {
   const ws = await fearTheTurtle(week);
   await writeLeagueFile(ws.dir, opts.fields ?? "", opts.body);
   if (opts.handles) await linkHandles(ws.dir, opts.handles);
-  const llm = opts.reply === undefined ? undefined : scriptedLlm(opts.reply);
-  if (llm) {
-    ws.deps.llm = llm;
-    ws.deps.env.anthropicApiKey = "sk-ant-test";
-  }
+  const llm =
+    opts.reply === undefined
+      ? undefined
+      : (await withKey(ws.deps, opts.reply)).llm;
   const result = await draft(ws.dir, ws.deps);
   const text = await readFile(result.path, "utf8");
   return {

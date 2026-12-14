@@ -9,8 +9,7 @@ import {
   revise,
 } from "../src/index.ts";
 import { parseLlmProseFile } from "../src/llm-prose-file.ts";
-import { scriptedLlm } from "./support/llm.ts";
-import { withLlm } from "./support/revision.ts";
+import { withKey, withLlm } from "./support/revision.ts";
 import {
   fearTheTurtle,
   highScore,
@@ -26,17 +25,14 @@ import {
 
 describe("prompt", () => {
   test("prints the first-draft instructions and prompt the provider path builds for the same draft", async () => {
-    const keyed = await fearTheTurtle(8);
-    const llm = scriptedLlm("");
-    keyed.deps.llm = llm;
-    keyed.deps.env.anthropicApiKey = "sk-ant-api03-test-key";
+    const keyed = await withLlm("");
     await draft(keyed.dir, keyed.deps);
     const { dir, deps } = await fearTheTurtle(8);
     await draft(dir, deps);
 
     const printed = await assistantPrompt(dir);
 
-    const sent = llm.requests[0] as LlmRequest;
+    const sent = keyed.llm.requests[0] as LlmRequest;
     expect(printed.system).toBe(sent.system);
     expect(printed.prompt).toBe(sent.prompt);
   });
@@ -128,9 +124,7 @@ describe("draft --from", () => {
   });
 
   test("records handed-in sections as the assistant's beside the provider's, with no spend and no transcript", async () => {
-    const ws = await fearTheTurtle(8);
-    ws.deps.llm = scriptedLlm(await week8Reply());
-    ws.deps.env.anthropicApiKey = "sk-ant-api03-test-key";
+    const ws = await withLlm(await week8Reply());
     const { path } = await draft(ws.dir, ws.deps);
     const spend = join(ws.deps.configDir, "spend.yaml");
     const spent = await readFile(spend, "utf8");
@@ -160,10 +154,10 @@ describe("draft --from", () => {
       `## {intro}\nA quiet week but for [133.22]{ev=wk.high}.\n\n## {team=${HUSTLE}}\nThe Hustle, still hustling.\n`,
     );
     await handIn(dir, file);
-    deps.llm = scriptedLlm(
+    await withKey(
+      deps,
       `## {team=${HUSTLE}}\nThe Hustle sit at [1-7]{ev=record}.`,
     );
-    deps.env.anthropicApiKey = "sk-ant-api03-test-key";
 
     await revise(dir, deps, {
       target: "Hail Mary Hustle",
@@ -454,14 +448,12 @@ describe("draft --from", () => {
   });
 
   test("replaces a provider's best attempt the check has since auto-tagged without --force", async () => {
-    const ws = await fearTheTurtle(8);
     const attempt = `## {team=${HUSTLE}}\nThe Hustle sit at 1-7.`;
     const full = (await week8Reply()).replace(
       new RegExp(`## \\{team=${HUSTLE}\\}\\n[^\\n]*`),
       attempt,
     );
-    ws.deps.llm = scriptedLlm(full, attempt);
-    ws.deps.env.anthropicApiKey = "sk-ant-api03-test-key";
+    const ws = await withLlm(full, attempt);
     const { path } = await draft(ws.dir, ws.deps);
     expect(await readFile(path, "utf8")).toContain("sit at [1-7]{ev=record}");
     const file = join(ws.dir, "reply.md");

@@ -11,7 +11,7 @@ import {
 } from "../src/index.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
 import { transcriptsDir } from "../src/transcripts.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { giveKey, withKey } from "./support/revision.ts";
 import {
   atWeek,
   FEAR_THE_TURTLE_ID,
@@ -27,7 +27,6 @@ import {
   writeSettings,
 } from "./support/workspace.ts";
 
-const KEY = "sk-ant-api03-test-key";
 const LEAGUE = `${SLEEPER_API}/league/${FEAR_THE_TURTLE_ID}`;
 
 /** Every team, in roster ID order: Sleeper's platform order. */
@@ -98,7 +97,7 @@ describe("a week-0 draft", () => {
     const ws = await fearTheTurtle(1);
     ws.deps = preseason(ws.deps);
     // operator()'s noLlm fails the test on any call.
-    ws.deps.env.anthropicApiKey = KEY;
+    giveKey(ws.deps);
 
     const result = await draft(ws.dir, ws.deps);
 
@@ -433,9 +432,7 @@ describe("before the platform draft", () => {
 
   test("the LLM's prompt at a later week says a team has no manager", async () => {
     const ws = await fearTheTurtle(8);
-    const llm = scriptedLlm("## {intro}\nWhat a week.");
-    ws.deps.llm = llm;
-    ws.deps.env.anthropicApiKey = KEY;
+    const { llm } = await withKey(ws.deps, "## {intro}\nWhat a week.");
     ws.deps.transport = patchingTransport(ws.deps.transport, {
       [`${LEAGUE}/rosters`]: (rosters: Json[]) => {
         const r = rosters.find((x) => x.roster_id === 9);

@@ -2,7 +2,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { draft, publish, stats } from "../src/index.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { withKey } from "./support/revision.ts";
 import {
   atWeek,
   fearTheTurtle,
@@ -65,8 +65,7 @@ describe("stats", () => {
 
   test("a week the LLM drafted: the share of its words the frozen copy keeps, in order and section", async () => {
     const { dir, deps } = await fearTheTurtle(8);
-    deps.llm = scriptedLlm(await plainReply({ leaveOut: SECOND_TEAM }));
-    deps.env.anthropicApiKey = KEY;
+    await withKey(deps, await plainReply({ leaveOut: SECOND_TEAM }));
     const { path } = await draft(dir, deps);
     // 6 intro words and 11 blurbs of 5 (the left-out team keeps its stat
     // line): 61 LLM words. The intro keeps 3, the first team's blurb none.
@@ -102,8 +101,7 @@ describe("stats: a week an assistant wrote", () => {
   async function handedIn(by: "stat lines" | "provider") {
     const ws = await fearTheTurtle(8);
     if (by === "provider") {
-      ws.deps.llm = scriptedLlm(await plainReply());
-      ws.deps.env.anthropicApiKey = KEY;
+      await withKey(ws.deps, await plainReply());
     }
     const { path } = await draft(ws.dir, ws.deps);
     await handInBlurb(ws.dir, FIRST_TEAM, "Mine, all mine.");
@@ -173,8 +171,7 @@ describe("stats: a week drafted again", () => {
   /** Week 8 drafted by the LLM, then the draft deleted. */
   async function llmDraftDeleted() {
     const ws = await fearTheTurtle(8);
-    ws.deps.llm = scriptedLlm(await plainReply({ leaveOut: SECOND_TEAM }));
-    ws.deps.env.anthropicApiKey = KEY;
+    await withKey(ws.deps, await plainReply({ leaveOut: SECOND_TEAM }));
     const { path } = await draft(ws.dir, ws.deps);
     await rm(path);
     return { ...ws, path };
@@ -193,11 +190,11 @@ describe("stats: a week drafted again", () => {
 
   test("an LLM prose file from a later draft isn't measured against the frozen copy of an earlier one", async () => {
     const { dir, deps } = await fearTheTurtle(8);
-    deps.llm = scriptedLlm(
+    await withKey(
+      deps,
       await plainReply({ leaveOut: SECOND_TEAM }),
       await plainReply({ leaveOut: FIRST_TEAM }),
     );
-    deps.env.anthropicApiKey = KEY;
     const { path } = await draft(dir, deps);
     await publish(dir, deps);
     await rm(path);
@@ -237,8 +234,7 @@ describe("stats: files it can't use", () => {
 
   test("an unreadable file is named, and a broken draft doesn't stop the summary", async () => {
     const { dir, deps } = await fearTheTurtle(8);
-    deps.llm = scriptedLlm(await plainReply({ leaveOut: SECOND_TEAM }));
-    deps.env.anthropicApiKey = KEY;
+    await withKey(deps, await plainReply({ leaveOut: SECOND_TEAM }));
     const { path } = await draft(dir, deps);
     await published(dir, deps);
     await writeFile(path, "no front matter\n");
@@ -263,8 +259,7 @@ describe("stats: the pasteable summary", () => {
     const { dir, deps } = await fearTheTurtle(8);
     const at = (iso: string) => ({ ...deps, clock: fixedClock(iso) });
     // Week 8: the LLM's draft, the intro cut and one blurb rewritten.
-    deps.llm = scriptedLlm(await plainReply({ leaveOut: SECOND_TEAM }));
-    deps.env.anthropicApiKey = KEY;
+    await withKey(deps, await plainReply({ leaveOut: SECOND_TEAM }));
     const week8 = await draft(dir, deps);
     await writeFile(
       week8.path,
@@ -332,6 +327,5 @@ describe("stats: the pasteable summary", () => {
   });
 });
 
-const KEY = "sk-ant-api03-test-key";
 const FIRST_TEAM = "sleeper:1";
 const SECOND_TEAM = "sleeper:2";

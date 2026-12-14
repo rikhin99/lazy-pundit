@@ -9,9 +9,9 @@ import {
 } from "../src/index.ts";
 import { parseLore } from "../src/lore.ts";
 import { scriptedLlm } from "./support/llm.ts";
+import { withKey } from "./support/revision.ts";
 import { onStandings, writeLore } from "./support/workspace.ts";
 
-const KEY = "sk-ant-api03-test-key";
 const ASK = { target: "Bench Mob", instruction: "make it meaner" };
 const WHOLE = { target: "draft", instruction: "make it all meaner" };
 
@@ -27,9 +27,7 @@ const loreWith = (offLimits: string) =>
 async function prompts(lore: string): Promise<Record<string, string>> {
   const ws = await onStandings(8);
   await writeLore(ws.dir, lore);
-  const first = scriptedLlm("## {intro}\nA quiet week.");
-  ws.deps.llm = first;
-  ws.deps.env.anthropicApiKey = KEY;
+  const { llm: first } = await withKey(ws.deps, "## {intro}\nA quiet week.");
   await draft(ws.dir, ws.deps);
   const revision = scriptedLlm("## {declined}\nNo.");
   ws.deps.llm = revision;

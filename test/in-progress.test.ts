@@ -8,7 +8,7 @@ import {
   refresh,
 } from "../src/index.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { withKey } from "./support/revision.ts";
 import {
   FEAR_THE_TURTLE_ID,
   frontMatter,
@@ -266,10 +266,7 @@ describe("the first-draft request mid-week", () => {
   /** `midWeek8` with an Anthropic key and an LLM that records each request. */
   async function withLlm() {
     const ws = await midWeek8();
-    const llm = scriptedLlm("");
-    ws.deps.llm = llm;
-    ws.deps.env.anthropicApiKey = "sk-ant-api03-test-key";
-    return { ...ws, llm };
+    return { ...ws, ...(await withKey(ws.deps, "")) };
   }
 
   test("with --include-in-progress, names the week as in progress and says its scores can change", async () => {

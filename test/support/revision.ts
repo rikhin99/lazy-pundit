@@ -17,12 +17,29 @@ export async function draftedWeek8() {
   return { ...ws, path };
 }
 
+/**
+ * Gives `deps` a key and keeps its LLM, as for a draft that must make no LLM
+ * call with a key: `operator()`'s LLM fails the test on any call.
+ */
+export function giveKey(deps: Deps): void {
+  deps.env.anthropicApiKey = KEY;
+}
+
 /** Gives `deps` a key and an LLM answering from `replies`, for a draft or revision. */
 export async function withKey(deps: Deps, ...replies: Scripted[]) {
   const llm = scriptedLlm(...replies);
   deps.llm = llm;
-  deps.env.anthropicApiKey = KEY;
+  giveKey(deps);
   return { llm };
+}
+
+/**
+ * A copy of `deps` with a key and an LLM answering from `replies`, leaving
+ * `deps` itself as it was, for a later draft with no key.
+ */
+export async function keyedCopy(deps: Deps, ...replies: Scripted[]) {
+  const copy = { ...deps, env: { ...deps.env } };
+  return { deps: copy, ...(await withKey(copy, ...replies)) };
 }
 
 /** `draftedWeek8`, then given a key and a scripted LLM for the revision. */

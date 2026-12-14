@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { check, type Deps, draft } from "../src/index.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
 import { hotTakeryWorkspace } from "./support/espn.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { withKey } from "./support/revision.ts";
 import {
   FEAR_THE_TURTLE_ID,
   fearTheTurtle,
@@ -67,9 +67,7 @@ describe("the trade deadline as evidence", () => {
 
   test("the week intro's prompt sees it in a reminder week", async () => {
     const ws = await fearTheTurtle(10);
-    const llm = scriptedLlm("## {intro}\nA quiet week.");
-    ws.deps.llm = llm;
-    ws.deps.env.anthropicApiKey = "sk-ant-test";
+    const { llm } = await withKey(ws.deps, "## {intro}\nA quiet week.");
     await draft(ws.dir, ws.deps);
     expect(llm.requests[0]?.prompt).toMatch(/platform\.trade_deadline\W+11\b/);
   });

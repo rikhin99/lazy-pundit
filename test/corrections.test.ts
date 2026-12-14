@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { check, draft, refresh } from "../src/index.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { withKey } from "./support/revision.ts";
 import {
   atWeek,
   fearTheTurtle,
@@ -139,9 +139,8 @@ describe("a drastic correction", () => {
 
   test("the LLM's intro follows the correction line, and the LLM is told not to repeat it", async () => {
     const ws = await week7Published();
-    const llm = scriptedLlm("## {intro}\nWhat a week.");
-    const deps = { ...week7Corrected(atWeek(ws.deps, 8)), llm };
-    deps.env.anthropicApiKey = "sk-ant-api03-test-key";
+    const deps = week7Corrected(atWeek(ws.deps, 8));
+    const { llm } = await withKey(deps, "## {intro}\nWhat a week.");
 
     const result = await draft(ws.dir, deps);
 
@@ -157,9 +156,8 @@ describe("a drastic correction", () => {
 
   test("a draft with no correction gives the LLM no corrections part", async () => {
     const ws = await week7Published();
-    const llm = scriptedLlm("## {intro}\nWhat a week.");
-    const deps = { ...atWeek(ws.deps, 8), llm };
-    deps.env.anthropicApiKey = "sk-ant-api03-test-key";
+    const deps = atWeek(ws.deps, 8);
+    const { llm } = await withKey(deps, "## {intro}\nWhat a week.");
 
     const result = await draft(ws.dir, deps);
 

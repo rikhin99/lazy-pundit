@@ -12,20 +12,17 @@ import {
   publish,
   validate,
 } from "../src/index.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { withLlm } from "./support/revision.ts";
 import { blurb } from "./support/week8-evidence.ts";
 import {
   atWeek,
   committed,
-  fearTheTurtle,
   RELAXED_ROAST,
   rankingsDir,
   withoutReminder,
   writeLeagueFile,
   writePersona,
 } from "./support/workspace.ts";
-
-const KEY = "sk-ant-api03-test-key";
 
 /** Week 8's reply: a blurb per team from its checked stat line, and an intro. */
 function week8Reply(blurb = "Steady as ever."): Promise<string> {
@@ -48,12 +45,11 @@ async function reply(week: number, blurb: string): Promise<string> {
 
 /** Fear The Turtle week 8 with a key, a scripted LLM and `persona.md`. */
 async function withPersona(persona: string | null, ...replies: string[]) {
-  const ws = await fearTheTurtle(8);
-  const llm = scriptedLlm(...(replies.length ? replies : [await week8Reply()]));
-  ws.deps.llm = llm;
-  ws.deps.env.anthropicApiKey = KEY;
+  const ws = await withLlm(
+    ...(replies.length ? replies : [await week8Reply()]),
+  );
   if (persona !== null) await writePersona(ws.dir, persona);
-  return { ...ws, llm };
+  return ws;
 }
 
 /** The Persona part of a prompt. */

@@ -17,7 +17,7 @@ import { loreFileText } from "../src/init.ts";
 import { loadLore } from "../src/lore.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
 import { readWorkspace } from "../src/workspace.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { withKey } from "./support/revision.ts";
 import {
   committed,
   FEAR_THE_TURTLE_ID,
@@ -42,9 +42,7 @@ async function draftedByLlm(
   const ws = await fearTheTurtle(8);
   await writeLore(ws.dir, lore);
   if (link) await linkHandle(ws.dir, ...link);
-  const llm = scriptedLlm(reply);
-  ws.deps.llm = llm;
-  ws.deps.env.anthropicApiKey = "sk-ant-test";
+  const { llm } = await withKey(ws.deps, reply);
   const result = await draft(ws.dir, ws.deps);
   return { ...ws, result, llm, prompt: llm.requests[0]?.prompt ?? "" };
 }
@@ -520,18 +518,17 @@ describe("{lore=…} tags cite sections that exist", () => {
             `## {team=${id}}\n[Hates kickers]{lore=${section}}. ${t.statLine}`,
         ),
       ].join("\n\n");
-    const llm = scriptedLlm(reply("manager:bo"));
-    ws.deps.llm = llm;
-    ws.deps.env.anthropicApiKey = "sk-ant-api03-test-key";
+    const { llm } = await withKey(ws.deps, reply("manager:bo"));
     const passed = await draft(ws.dir, ws.deps);
     expect(passed.problems.filter((p) => p.kind === "unknown-id")).toEqual([]);
     expect(llm.requests).toHaveLength(1);
 
     const missing = await fearTheTurtle(8);
     await writeLore(missing.dir, "## {manager=bo}\n- Hates kickers\n");
-    const failing = scriptedLlm(reply("manager:nobody"));
-    missing.deps.llm = failing;
-    missing.deps.env.anthropicApiKey = "sk-ant-api03-test-key";
+    const { llm: failing } = await withKey(
+      missing.deps,
+      reply("manager:nobody"),
+    );
     await draft(missing.dir, missing.deps);
     expect(failing.requests).toHaveLength(3);
   });
@@ -544,9 +541,7 @@ describe("{local} stops a draft", () => {
   test("with the agreed message, before any snapshot or LLM call", async () => {
     const ws = await fearTheTurtle(8);
     await writeLore(ws.dir, "## League\n- A secret {local}\n");
-    const llm = scriptedLlm();
-    ws.deps.llm = llm;
-    ws.deps.env.anthropicApiKey = "sk-ant-api03-test-key";
+    const { llm } = await withKey(ws.deps);
     await expect(draft(ws.dir, ws.deps)).rejects.toThrow(
       `lore.md line 5: ${MESSAGE}`,
     );
@@ -628,11 +623,10 @@ nicknames: Bobcat
   test("a {lore=…} tag the LLM writes passes the LLM gate", async () => {
     const ws = await fearTheTurtle(8);
     await writeLore(ws.dir, "## Running jokes\n- The Toilet Bowl trophy.\n");
-    const llm = scriptedLlm(
+    const { llm } = await withKey(
+      ws.deps,
       "## {intro}\nThe [Toilet Bowl trophy]{lore=running-jokes} looms.",
     );
-    ws.deps.llm = llm;
-    ws.deps.env.anthropicApiKey = "sk-ant-test";
     await draft(ws.dir, ws.deps);
     expect(llm.requests).toHaveLength(1);
   });
@@ -712,9 +706,7 @@ describe("lore with no entries yet", () => {
   test("with a key the note comes before the LLM is called", async () => {
     const ws = await fearTheTurtle(8);
     await writeLore(ws.dir, SKELETON);
-    const llm = scriptedLlm("## {intro}\nA quiet week.");
-    ws.deps.llm = llm;
-    ws.deps.env.anthropicApiKey = "sk-ant-test";
+    const { llm } = await withKey(ws.deps, "## {intro}\nA quiet week.");
     const calls: number[] = [];
     const { warnings } = await draft(ws.dir, ws.deps, {
       onWarnings: (w) => {
@@ -794,9 +786,7 @@ describe("the personal-data warning", () => {
   test("the warning reaches the pundit before the LLM is called", async () => {
     const ws = await fearTheTurtle(8);
     await writeLore(ws.dir, "## Running jokes\n- Bo: 555-123-4567\n");
-    const llm = scriptedLlm("## {intro}\nA quiet week.");
-    ws.deps.llm = llm;
-    ws.deps.env.anthropicApiKey = "sk-ant-test";
+    const { llm } = await withKey(ws.deps, "## {intro}\nA quiet week.");
     const seen: { warning: string; calls: number }[] = [];
     const result = await draft(ws.dir, ws.deps, {
       onWarnings: (warnings) => {
@@ -853,8 +843,7 @@ describe("the lore size warning", () => {
       join(ws.deps.configDir, "config.yaml"),
       `format: 1\nmodel: claude-sonnet-5-5\nspend_cap_usd: 7\nprices:\n  claude-sonnet-5-5:\n    input_per_mtok: ${input}\n    output_per_mtok: ${output}\n`,
     );
-    ws.deps.llm = scriptedLlm("## {intro}\nA quiet week.");
-    ws.deps.env.anthropicApiKey = "sk-ant-test";
+    await withKey(ws.deps, "## {intro}\nA quiet week.");
     return (await draft(ws.dir, ws.deps)).warnings.join("\n");
   };
 
@@ -881,8 +870,7 @@ describe("the lore size warning", () => {
       join(ws.deps.configDir, "config.yaml"),
       "format: 1\nmodel: claude-mystery-1\n",
     );
-    ws.deps.llm = scriptedLlm("unused");
-    ws.deps.env.anthropicApiKey = "sk-ant-test";
+    await withKey(ws.deps, "unused");
     const { warnings } = await draft(ws.dir, ws.deps);
     const size = warnings.find((w) => w.includes("tokens"));
     expect(size).toMatch(/lore\.md sends about 2,1\d\d tokens/);
@@ -901,8 +889,7 @@ describe("the lore size warning", () => {
     const ws = await fearTheTurtle(8);
     await writeLore(ws.dir, lore);
     await linkHandle(ws.dir, "gone", "sleeper:no-such-account");
-    ws.deps.llm = scriptedLlm("## {intro}\nA quiet week.");
-    ws.deps.env.anthropicApiKey = "sk-ant-test";
+    await withKey(ws.deps, "## {intro}\nA quiet week.");
     const { warnings } = await draft(ws.dir, ws.deps);
     expect(warnings).toEqual([]);
   });

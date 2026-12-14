@@ -14,7 +14,7 @@ import {
   refresh,
 } from "../src/index.ts";
 import { SLEEPER_API } from "../src/sleeper/api.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { keyedCopy } from "./support/revision.ts";
 import {
   atWeek,
   deleteOwnBlob,
@@ -767,19 +767,14 @@ describe("a frozen copy of an earlier week that can't be read", () => {
   test("refuses draft before writing it, a snapshot or calling the LLM, and drafts once fixed", async () => {
     const { dir, deps, frozen, good } = await brokenWeek8();
     const snapshots = await readdir(join(dir, ".snapshots"));
-    const llm = scriptedLlm();
-    const withKey = {
-      ...deps,
-      llm,
-      env: { ...deps.env, anthropicApiKey: "sk-ant-api03-test-key" },
-    };
+    const keyed = await keyedCopy(deps);
 
-    await expect(draft(dir, withKey)).rejects.toThrow(refusal);
+    await expect(draft(dir, keyed.deps)).rejects.toThrow(refusal);
     await expect(draft(dir, deps)).rejects.toThrow(refusal);
 
     expect(existsSync(join(rankingsDir(dir), "week-09.md"))).toBe(false);
     expect(await readdir(join(dir, ".snapshots"))).toEqual(snapshots);
-    expect(llm.requests).toEqual([]);
+    expect(keyed.llm.requests).toEqual([]);
     await writeFile(frozen, good);
     expect((await draft(dir, deps)).path).toBe(
       join(rankingsDir(dir), "week-09.md"),

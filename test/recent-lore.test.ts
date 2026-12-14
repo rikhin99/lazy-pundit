@@ -10,7 +10,7 @@ import {
 } from "../src/index.ts";
 import { FIRST_DRAFT_SYSTEM } from "../src/prompt.ts";
 import { REVISION_SYSTEM } from "../src/revision-prompt.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { keyedCopy } from "./support/revision.ts";
 import {
   atWeek,
   fearTheTurtle,
@@ -22,7 +22,6 @@ import {
   writeWeekNote,
 } from "./support/workspace.ts";
 
-const KEY = "sk-ant-api03-test-key";
 const HUSTLE = "## Hail Mary Hustle {team=sleeper:9}\n";
 const INTRO = "## Intro {intro}\n";
 
@@ -73,12 +72,10 @@ async function publishedWeeks(
       text,
     );
   }
-  const llm = scriptedLlm(...(replies.length > 0 ? replies : ["nothing"]));
-  const deps = {
-    ...atWeek(ws.deps, 9),
-    llm,
-    env: { ...ws.deps.env, anthropicApiKey: KEY },
-  };
+  const { deps, llm } = await keyedCopy(
+    atWeek(ws.deps, 9),
+    ...(replies.length > 0 ? replies : ["nothing"]),
+  );
   return { dir: ws.dir, deps, llm };
 }
 

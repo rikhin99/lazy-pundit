@@ -4,13 +4,12 @@ import { describe, expect, test } from "vitest";
 import {
   assistantPrompt,
   check,
-  type Deps,
   draft,
   handIn,
   type LlmRequest,
   revise,
 } from "../src/index.ts";
-import { scriptedLlm } from "./support/llm.ts";
+import { keyedCopy } from "./support/revision.ts";
 import {
   atWeek,
   fearTheTurtle,
@@ -20,7 +19,6 @@ import {
   writeWeekNote,
 } from "./support/workspace.ts";
 
-const KEY = "sk-ant-api03-test-key";
 const HUSTLE = "sleeper:9";
 const NOTE = "- Gus bet his kayak on the Hustle this week\n";
 const PHONE_NOTE = "- Call Gus on 555-123-4567\n";
@@ -52,15 +50,6 @@ async function noted(note = NOTE) {
   return { ...ws, note: await writeWeekNote(ws.dir, 8, note) };
 }
 
-/** `deps` with a key and an LLM scripted with `replies`. */
-function keyed(deps: Deps, ...replies: string[]) {
-  const llm = scriptedLlm(...replies);
-  return {
-    deps: { ...deps, llm, env: { ...deps.env, anthropicApiKey: KEY } },
-    llm,
-  };
-}
-
 /** A passing week-8 reply whose Hustle blurb cites the week note. */
 async function citingReply(): Promise<string> {
   const hustle = `## {team=${HUSTLE}}\n`;
@@ -90,7 +79,7 @@ describe("a week note in the draft context", () => {
 
   test("is in the provider's draft prompt for its week", async () => {
     const ws = await noted();
-    const { deps, llm } = keyed(ws.deps, await plainReply());
+    const { deps, llm } = await keyedCopy(ws.deps, await plainReply());
 
     await draft(ws.dir, deps);
 
@@ -99,7 +88,7 @@ describe("a week note in the draft context", () => {
 
   test("is in a revision's prompt when written after the draft", async () => {
     const ws = await drafted(NOTE);
-    const { deps, llm } = keyed(ws.deps, "nothing");
+    const { deps, llm } = await keyedCopy(ws.deps, "nothing");
 
     await revise(ws.dir, deps, {
       target: "Hail Mary Hustle",
@@ -113,7 +102,7 @@ describe("a week note in the draft context", () => {
   test("is not in the next week's draft prompt", async () => {
     const ws = await drafted(NOTE);
     await published(ws.dir, ws.deps);
-    const { deps, llm } = keyed(atWeek(ws.deps, 9), "nothing");
+    const { deps, llm } = await keyedCopy(atWeek(ws.deps, 9), "nothing");
 
     await draft(ws.dir, deps);
 
@@ -179,7 +168,7 @@ describe("a {lore=week} citation", () => {
 
   test("from the provider passes the gate when the week has a note", async () => {
     const ws = await noted();
-    const { deps, llm } = keyed(ws.deps, await citingReply());
+    const { deps, llm } = await keyedCopy(ws.deps, await citingReply());
 
     const { path, problems } = await draft(ws.dir, deps);
 
@@ -191,7 +180,7 @@ describe("a {lore=week} citation", () => {
   test("from the provider is flagged when the week has no note", async () => {
     const ws = await fearTheTurtle(8);
     const reply = await citingReply();
-    const { deps, llm } = keyed(ws.deps, reply, reply, reply);
+    const { deps, llm } = await keyedCopy(ws.deps, reply, reply, reply);
 
     await draft(ws.dir, deps);
 

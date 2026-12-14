@@ -10,8 +10,7 @@ import {
   revise,
 } from "../src/index.ts";
 import { parseLlmProseFile } from "../src/llm-prose-file.ts";
-import { scriptedLlm } from "./support/llm.ts";
-import { draftedWeek8, KEY, replyFile } from "./support/revision.ts";
+import { draftedWeek8, replyFile, withKey } from "./support/revision.ts";
 import {
   draftAndProse,
   fearTheTurtle,
@@ -33,9 +32,7 @@ describe("revise --prompt", () => {
     "for %s prints the revision instructions and prompt the provider path sends",
     async (target, instruction) => {
       const ws = await draftedWeek8();
-      const llm = scriptedLlm("## {declined}\nNo.");
-      ws.deps.llm = llm;
-      ws.deps.env.anthropicApiKey = KEY;
+      const { llm } = await withKey(ws.deps, "## {declined}\nNo.");
       await revise(ws.dir, ws.deps, { target, instruction });
 
       const printed = await assistantRevisionPrompt(ws.dir, {
@@ -82,8 +79,7 @@ describe("revise --from", () => {
   test("an accepted revision replaces that blurb and is the assistant's in the LLM prose file, beside the provider's, with no spend and no transcript", async () => {
     const ws = await draftedWeek8();
     const byProvider = "The Hustle sit at [1-7]{ev=record}.";
-    ws.deps.llm = scriptedLlm(`## {team=${HUSTLE}}\n${byProvider}`);
-    ws.deps.env.anthropicApiKey = KEY;
+    await withKey(ws.deps, `## {team=${HUSTLE}}\n${byProvider}`);
     await revise(ws.dir, ws.deps, {
       target: "Hail Mary Hustle",
       instruction: "shorter",
