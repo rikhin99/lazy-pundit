@@ -18,6 +18,9 @@ export function claimRules(order: string): string {
 - The bracketed words must state the evidence value: the number as given (rounding to one decimal place is fine), the record, the team's or player's name.
 - In a team's blurb a bare ID is that team's stat. Cite another team's stat as <team id>/<id>, such as {ev=sleeper:4/record}, and a league-wide item by its wk. ID. In the week intro, cite every team stat in the <team id>/<id> form.
 - A superlative needs a rank or league item behind it: [the league's top scorer]{ev=pf_rank} only when pf_rank is 1.
+- A league-wide item whose value is a team or a list of teams, such as wk.upset or wk.clinched, is cited with the team's name inside its bracket: [Bench Mob pulled the upset of the week]{ev=wk.upset}, never [the upset of the week]{ev=wk.upset}.
+- A clinch, elimination or bye verb beside such an item goes inside the same bracket as the names, as in [Bench Mob and Bye Bye Bea clinched]{ev=wk.clinched} their spots, or else is cited by the team's playoffs ID.
+- Cite every claim where it's made: a joke line that names a number cites it there, as in [a 38.4-point]{ev=w8.top_points} Jonathan Taylor, even when the blurb cites it again later.
 - Never write a claim without a citation, and never state a fact that isn't in the evidence or, for a personal fact, in the lore. If they don't support something, leave it out.
 - ${order}
 - State a personal fact about a manager (a job, family, habit, relationship or history) only from the lore or the stakes in the prompt, and tag it with the section it came from, as {lore=<section>} or, from the stakes, {stakes=<section>} or {log=w<N>}: [the league's dentist]{lore=manager:bo}. With no lore on it, say nothing about the managers as people beyond their names. Never invent a personal fact.

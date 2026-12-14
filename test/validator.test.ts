@@ -1,12 +1,18 @@
 import { describe, expect, test } from "vitest";
 import {
   applyAutoTags,
+  type EvidencePack,
   gateLlm,
   isHard,
   stripTags,
   type ValidationResult,
   validate,
 } from "../src/index.ts";
+import { FIRST_DRAFT_SYSTEM } from "../src/prompt.ts";
+import {
+  DRAFT_REVISION_SYSTEM,
+  REVISION_SYSTEM,
+} from "../src/revision-prompt.ts";
 import { TRIGGER_KINDS } from "../src/stakes.ts";
 import { TRIGGER_WORDS } from "../src/validator/extract.ts";
 import {
@@ -26,6 +32,18 @@ import {
 /** What the pundit sees per claim: its text and status. */
 function statuses(r: ValidationResult): [string, string][] {
   return r.claims.map((c) => [c.text, c.status]);
+}
+
+/**
+ * Week 8 with league items patched in that the fixture week doesn't have,
+ * such as an upset or this week's clinches.
+ */
+function withLeague(items: Record<string, string>): {
+  evidence: EvidencePack;
+} {
+  const evidence = week8Evidence();
+  Object.assign(evidence.league, items);
+  return { evidence };
 }
 
 describe("grounding prototype scenarios, format A (tags in the file)", () => {
@@ -1247,11 +1265,8 @@ describe("playoff words", () => {
   });
 
   describe("a tag on wk.clinched, which can hold several teams", () => {
-    const clinched = () => {
-      const evidence = week8Evidence();
-      evidence.league["wk.clinched"] = "sleeper:3,sleeper:11";
-      return { evidence };
-    };
+    const clinched = () =>
+      withLeague({ "wk.clinched": "sleeper:3,sleeper:11" });
     test.each([
       ["[Bench Mob and Bye Bye Bea]{ev=wk.clinched}", "verified"],
       ["[Bye Bye Bea]{ev=wk.clinched}", "verified"],
@@ -1764,5 +1779,82 @@ describe("a claim's span", () => {
       start: 10,
       end: 15,
     });
+  });
+});
+
+describe("the prompt's citation rules for team-valued items, clinch verbs and joke numbers", () => {
+  const TEAM_VALUED =
+    "- A league-wide item whose value is a team or a list of teams, such as wk.upset or wk.clinched, is cited with the team's name inside its bracket: [Bench Mob pulled the upset of the week]{ev=wk.upset}, never [the upset of the week]{ev=wk.upset}.";
+  const CLINCH_VERB =
+    "- A clinch, elimination or bye verb beside such an item goes inside the same bracket as the names, as in [Bench Mob and Bye Bye Bea clinched]{ev=wk.clinched} their spots, or else is cited by the team's playoffs ID.";
+  const CITED_WHERE_MADE =
+    "- Cite every claim where it's made: a joke line that names a number cites it there, as in [a 38.4-point]{ev=w8.top_points} Jonathan Taylor, even when the blurb cites it again later.";
+
+  // The examples the rules give, and the two the gate fails.
+  const UPSET_NAMED = "[Bench Mob pulled the upset of the week]{ev=wk.upset}.";
+  const UPSET_UNNAMED = "[the upset of the week]{ev=wk.upset}.";
+  const CLINCH_IN_BRACKET =
+    "[Bench Mob and Bye Bye Bea clinched]{ev=wk.clinched} their spots.";
+  const CLINCH_OUTSIDE =
+    "[Bench Mob, Bye Bye Bea]{ev=wk.clinched} clinched their spots.";
+  const JOKE_NUMBER = "[a 38.4-point]{ev=w8.top_points} Jonathan Taylor.";
+
+  // The fixture week has no upset or clinch: Bench Mob's upset and Bench Mob
+  // and Bye Bye Bea's clinches are patched in.
+  const gate = (team: number | null, text: string) =>
+    validate(
+      blurb(
+        team,
+        text,
+        withLeague({ "wk.upset": id(3), "wk.clinched": `${id(3)},${id(11)}` }),
+      ),
+    );
+
+  test.each([
+    ["the first draft's", FIRST_DRAFT_SYSTEM],
+    ["a revision's", REVISION_SYSTEM],
+    ["a draft revision's", DRAFT_REVISION_SYSTEM],
+  ])("%s instructions state them", (_, system) => {
+    expect(system).toContain(TEAM_VALUED);
+    expect(system).toContain(CLINCH_VERB);
+    expect(system).toContain(CITED_WHERE_MADE);
+  });
+
+  // Each example the rules give, in the section it would be written for.
+  test.each([
+    [3, UPSET_NAMED],
+    [null, CLINCH_IN_BRACKET],
+    [3, JOKE_NUMBER],
+  ])("the example in section %s passes the gate: %s", (team, text) => {
+    const r = gate(team, text);
+    expect(r.claims.map((c) => [c.text, c.status, c.tagged])).toEqual([
+      [expect.any(String), "verified", true],
+    ]);
+    expect(gateLlm(r).pass).toBe(true);
+  });
+
+  // The gate itself stays as strict as it was: the rules are for the prompt.
+  test.each([
+    [3, UPSET_UNNAMED, false],
+    [3, "[Bench Mob]{ev=wk.upset} pulled the upset of the week.", true],
+    [3, UPSET_NAMED, true],
+    [null, CLINCH_OUTSIDE, false],
+    [null, CLINCH_IN_BRACKET, true],
+    [
+      null,
+      "[Bench Mob, Bye Bye Bea]{ev=wk.clinched} punched their tickets.",
+      true,
+    ],
+  ])("in section %s, %s passes the gate: %s", (team, text, pass) => {
+    expect(gateLlm(gate(team, text)).pass).toBe(pass);
+  });
+
+  test("the two failing examples fail for the reasons the rules give", () => {
+    expect(
+      gate(3, UPSET_UNNAMED).claims.map((c) => [c.status, c.reason]),
+    ).toEqual([["wrong", "wk.upset is Bench Mob"]]);
+    expect(
+      gate(null, CLINCH_OUTSIDE).claims.map((c) => [c.text, c.tagged]),
+    ).toContainEqual([expect.stringContaining("clinched"), false]);
   });
 });
