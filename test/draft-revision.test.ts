@@ -398,10 +398,14 @@ describe("revise draft by an assistant", () => {
     expect(teamSection(draft, HUSTLE)).toBe(hustleBefore);
   });
 
-  test("--from gives the same sections to revise again as the keyed gate's retry", async () => {
+  test("--from gives the same sections to revise again as the keyed gate's retry, which still opens with the revision's material for the failing sections", async () => {
     const keyed = await draftedWithKey(
       await failingHustle(),
       `## {team=${HUSTLE}}\n${RIGHT_HUSTLE}`,
+    );
+    const hustleBefore = teamSection(
+      (await draftAndProse(keyed.path)).draft,
+      HUSTLE,
     );
     await revise(keyed.dir, keyed.deps, { ...ASK, yes: true });
     const { dir } = await draftedWeek8();
@@ -412,9 +416,24 @@ describe("revise draft by an assistant", () => {
       { yes: true },
     );
 
+    const first = (keyed.llm.requests[0] as LlmRequest).prompt;
     const sent = (keyed.llm.requests[1] as LlmRequest).prompt;
     const handedIn = result.retry?.prompt ?? "";
     const heading = "## Sections to revise again";
+    // The keyed retry's material: the first request's teams, then only the
+    // failing section as it reads and the instruction.
+    const teams = (p: string) =>
+      p.slice(p.indexOf("## Teams\n"), p.indexOf("## Sections to revise\n"));
+    expect(teams(sent)).toBe(teams(first));
+    expect(sent).toContain("Open the section with its best line");
+    expect(
+      sent.slice(
+        sent.indexOf("## Sections to revise\n"),
+        sent.indexOf(heading),
+      ),
+    ).toBe(
+      `## Sections to revise\n### Hail Mary Hustle (team id ${HUSTLE}), section {team=${HUSTLE}}\nIt reads:\n${hustleBefore}\n\n## The pundit's instruction\n${INSTRUCTION}\n\n`,
+    );
     expect(handedIn.slice(handedIn.indexOf(heading))).toBe(
       sent.slice(sent.indexOf(heading)),
     );
