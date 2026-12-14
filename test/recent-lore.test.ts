@@ -19,6 +19,7 @@ import {
   rankingsDir,
   withFrontMatter,
   writeLore,
+  writeWeekNote,
 } from "./support/workspace.ts";
 
 const KEY = "sk-ant-api03-test-key";
@@ -583,6 +584,38 @@ describe("check's lore-heavy item", () => {
     });
 
     expect(await loreProblems(dir)).toEqual([]);
+  });
+
+  /**
+   * A week-9 draft with a week note: four sections cite `lore.md` and five
+   * cite only the note, `snap` added to Snap Judgement's citation.
+   */
+  async function weekNoted(snap = "") {
+    const { dir, deps } = await publishedWeeks({ 8: {} });
+    await writeWeekNote(dir, 9, "Bea bet a kayak on the Rascals.\n");
+    const week = "[the kayak bet]{lore=week}";
+    await citedDraft(dir, deps, {
+      Intro: "[the 2019 trade veto]{lore=league}",
+      "Bench Mob": "[the league's dentist]{lore=manager:bo}",
+      "Gus Bus": "[still on dial-up]{lore=manager:gone}",
+      "Tank Brigade": "[the 2018 punt]{lore=manager:cy}",
+      "Snap Judgement": `${week}${snap}`,
+      "Bye Bye Bea": week,
+      "Red Zone Rascals": week,
+      "Pylon Patrol": week,
+      "Wendy's Wire": week,
+    });
+    return dir;
+  }
+
+  test("doesn't count a section whose only lore is the week note's", async () => {
+    expect(await loreProblems(await weekNoted())).toEqual([]);
+  });
+
+  test("counts a section citing the week note and lore.md, and only lore.md's sections", async () => {
+    const dir = await weekNoted(" [the snap]{lore=league}");
+
+    expect(await loreProblems(dir)).toEqual([heavy(5, 13)]);
   });
 
   /** A week-0 draft (12 teams, no intro) with lore cited in the first `citing` of five teams. */

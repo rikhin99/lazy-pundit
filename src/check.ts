@@ -623,14 +623,15 @@ function loreRepeats(
 
 /**
  * The lore-heavy item, when more than a third of the draft's sections cite
- * lore: the intro counts as a section, each team's place as one, and a
- * section counts once however many citations it holds.
+ * lore other than the week note: the intro counts as a section, each team's place as one, and a
+ * section counts once however many citations it holds. A week note's
+ * citation doesn't count, since it's news the pundit asked for.
  */
 function loreHeavy(ranking: RankingFile): Problem[] {
   const teams = ranking.entries.filter((e) => e.kind === "team").length;
   const sections = teams + (ranking.intro !== undefined ? 1 : 0);
-  const citing = proseSections(ranking).filter(
-    (s) => loreCitations(s.text).length > 0,
+  const citing = proseSections(ranking).filter((s) =>
+    loreCitations(s.text).some((c) => c.section !== WEEK_SECTION),
   ).length;
   if (citing * 3 <= sections) return [];
   return [
