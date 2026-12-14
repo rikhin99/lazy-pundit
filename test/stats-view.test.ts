@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import {
   draft,
   STATS_TABLE_SORTS,
@@ -301,11 +301,20 @@ describe("how the full-screen Stats table ends", () => {
     dir = ws.dir;
   });
 
+  /**
+   * The view open on `t`, once it has opened the screen and drawn, with the
+   * promise it ends with (in an object, so awaiting this doesn't await that).
+   */
+  async function openView(t: ReturnType<typeof fakeTerminal>) {
+    const ended = statsView(dir, t.terminal);
+    await expect.poll(() => t.written.length).toBe(2);
+    return { ended };
+  }
+
   test("q restores the screen once and leaves no signal listener of its own on process", async () => {
     const before = signalListeners();
     const t = fakeTerminal();
-    const ended = statsView(dir, t.terminal);
-    await expect.poll(() => t.written.length).toBe(2);
+    const { ended } = await openView(t);
     t.press("q");
     await expect(ended).resolves.toBe(0);
     expect(t.restores()).toBe(1);
@@ -321,8 +330,7 @@ describe("how the full-screen Stats table ends", () => {
     async (signal, code) => {
       const before = signalListeners();
       const t = fakeTerminal();
-      const ended = statsView(dir, t.terminal);
-      await expect.poll(() => t.written.length).toBe(2);
+      const { ended } = await openView(t);
       process.emit(signal);
       process.emit(signal);
       await expect(ended).resolves.toBe(code);
@@ -336,8 +344,7 @@ describe("how the full-screen Stats table ends", () => {
     const before = signalListeners();
     // Writes: the screen opened, the first draw, then the redraw after ↓.
     const t = fakeTerminal(3);
-    const ended = statsView(dir, t.terminal);
-    await expect.poll(() => t.written.length).toBe(2);
+    const { ended } = await openView(t);
     t.press("down");
     await expect(ended).rejects.toBe(t.failure);
     expect(t.restores()).toBe(1);
@@ -350,8 +357,7 @@ describe("how the full-screen Stats table ends", () => {
   test("SIGHUP from a closed tab still ends with 129 when the terminal can't be written or errors after", async () => {
     // Writes: the screen opened, the first draw; the restore then fails.
     const t = fakeTerminal(3, { keepFailing: true });
-    const ended = statsView(dir, t.terminal);
-    await expect.poll(() => t.written.length).toBe(2);
+    const { ended } = await openView(t);
     process.emit("SIGHUP");
     await expect(ended).resolves.toBe(129);
     expect(t.input.rawModes).toEqual([true, false]);
@@ -359,10 +365,42 @@ describe("how the full-screen Stats table ends", () => {
     expect(() => t.output.emit("error", new Error("write EIO"))).not.toThrow();
   });
 
+  // On Linux a closed tab can end the terminal's input before the SIGHUP
+  // reaches the view, and Node's signal listeners don't keep it running.
+  test.each([
+    ["ends", (i: PassThrough) => i.end()],
+    ["closes", (i: PassThrough) => i.emit("close")],
+    ["fails", (i: PassThrough) => i.emit("error", new Error("read EIO"))],
+  ] as const)(
+    "input that %s before any SIGHUP ends the view with 129, restoring once, and writes nothing to stderr",
+    async (_, hangUp) => {
+      const before = signalListeners();
+      const stderr = vi.spyOn(process.stderr, "write");
+      try {
+        const t = fakeTerminal();
+        const { ended } = await openView(t);
+        hangUp(t.input);
+        // Ended before any signal: the screen is already back.
+        await expect.poll(() => t.restores()).toBe(1);
+        process.emit("SIGHUP");
+        t.input.emit("close");
+        await expect(ended).resolves.toBe(129);
+        expect(t.restores()).toBe(1);
+        expect(t.input.rawModes).toEqual([true, false]);
+        expect(signalListeners()).toEqual(before);
+        expect(() =>
+          t.input.emit("error", new Error("read EIO")),
+        ).not.toThrow();
+        expect(stderr).not.toHaveBeenCalled();
+      } finally {
+        stderr.mockRestore();
+      }
+    },
+  );
+
   test("an error drawing that leaves every later write failing still rejects with the drawing's error", async () => {
     const t = fakeTerminal(3, { keepFailing: true });
-    const ended = statsView(dir, t.terminal);
-    await expect.poll(() => t.written.length).toBe(2);
+    const { ended } = await openView(t);
     t.press("down");
     await expect(ended).rejects.toBe(t.failure);
     expect(t.input.rawModes).toEqual([true, false]);
@@ -379,8 +417,7 @@ describe("how the full-screen Stats table ends", () => {
 
   test("an error in a redraw on a resize restores the screen and rejects with it", async () => {
     const t = fakeTerminal(3);
-    const ended = statsView(dir, t.terminal);
-    await expect.poll(() => t.written.length).toBe(2);
+    const { ended } = await openView(t);
     t.output.emit("resize");
     await expect(ended).rejects.toBe(t.failure);
     expect(t.restores()).toBe(1);

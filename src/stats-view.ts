@@ -141,12 +141,19 @@ const CLOSE = "\x1b[?25h\x1b[?1049l";
 
 // The signals that end the view with the terminal put back, each with the
 // exit code a shell reports for a process they killed: 128 plus its number.
+const HANGUP_CODE = 129;
 const SIGNAL_CODES = [
   ["SIGTERM", 143],
-  ["SIGHUP", 129],
+  ["SIGHUP", HANGUP_CODE],
 ] as const;
 
 const ignore = () => {};
+
+// The terminal's input ending, closing or failing while the view is open: a
+// closed tab, ending the view as its hangup does. On Linux it can come before
+// the SIGHUP reaches the view, and Node's signal listeners don't keep the
+// process running, so without this the process could end with the view open.
+const INPUT_ENDS = ["end", "close", "error"] as const;
 
 /**
  * `table` in a terminal: the latest draft's Stats table full screen on the
@@ -155,8 +162,9 @@ const ignore = () => {};
  * before any screen opens, and checks it once: each sort is built from that
  * check. A resize redraws to the new size. Closing puts the screen back as it
  * was, leaving nothing in the scrollback, and so do SIGTERM (exit code 143)
- * and SIGHUP (129) while it's open, and an error while drawing, which the
- * promise rejects with once the screen is back.
+ * and SIGHUP (129) while it's open, its input ending, closing or failing (a
+ * closed tab, also 129, whichever of it and SIGHUP comes first), and an error
+ * while drawing, which the promise rejects with once the screen is back.
  */
 export async function statsView(
   workspaceDir: string,
@@ -188,6 +196,7 @@ export async function statsView(
       input.off("keypress", onKey);
       output.off("resize", redraw);
       for (const [signal, onSignal] of signals) process.off(signal, onSignal);
+      for (const event of INPUT_ENDS) input.off(event, onHangup);
       input.setRawMode(false);
       input.pause();
       // A terminal that's gone (its tab closed) can't be put back: the view
@@ -233,10 +242,12 @@ export async function statsView(
     const signals = SIGNAL_CODES.map(
       ([signal, code]) => [signal, onSignal(code)] as const,
     );
+    const onHangup = onSignal(HANGUP_CODE);
     emitKeypressEvents(input);
     input.setRawMode(true);
     input.resume();
     input.on("keypress", onKey);
+    for (const event of INPUT_ENDS) input.on(event, onHangup);
     output.on("resize", redraw);
     for (const [signal, onSignal] of signals) process.on(signal, onSignal);
     restoringOnError(() => {
