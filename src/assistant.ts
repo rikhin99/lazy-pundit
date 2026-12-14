@@ -13,8 +13,8 @@ import { personaFromRecord } from "./persona.ts";
 import {
   FIRST_DRAFT_SYSTEM,
   firstDraftPrompt,
-  rewritePrompt,
   SECTION,
+  sectionsToRewrite,
 } from "./prompt.ts";
 import type { DraftProse, TeamEntry } from "./ranking-file.ts";
 import {
@@ -46,11 +46,11 @@ import {
 import {
   DRAFT_REVISION_SYSTEM,
   draftRevisionPrompt,
-  draftRevisionRetryPrompt,
   REVISION_SYSTEM,
   readDraftRevision,
   revisionComplaints,
   revisionPrompt,
+  sectionsToReviseAgain,
 } from "./revision-prompt.ts";
 
 /** What an assistant can't be given or hand in, refused before anything is printed or written. */
@@ -102,11 +102,22 @@ export interface HandInResult {
 
 /**
  * The retry prompt for the sections of a hand-in that failed the LLM gate,
- * asking for them alone, and what each of them is, in draft order.
+ * asking for them alone, and what each of them is, in draft order. The
+ * assistant has the prompt it replied to, so the retry is a line pointing
+ * back to it, then the rewrite part the keyed gate's retry ends with.
  */
-export interface RetryPrompt extends AssistantPrompt {
+export interface RetryPrompt {
+  prompt: string;
   what: string[];
 }
+
+/** A hand-in retry's first line, in place of the first-draft prompt. */
+const HAND_IN_POINTER =
+  "The rules, evidence and reply format are as in the prompt you were given, which `lazy-pundit prompt` prints again.";
+
+/** A whole-draft revision hand-in retry's first line, in place of its prompt. */
+const DRAFT_REVISION_POINTER =
+  'The instruction, rules, evidence and reply format are as in the revision prompt you were given; `lazy-pundit revise draft "<instruction>" --prompt` prints them again.';
 
 /**
  * Writes an assistant's reply, in the first-draft reply format, into the
@@ -149,8 +160,9 @@ export async function handIn(
   const retry =
     failed.length > 0 && !opts.keep
       ? {
-          system: FIRST_DRAFT_SYSTEM,
-          prompt: rewritePrompt(ctx, failed),
+          prompt: [HAND_IN_POINTER, "", sectionsToRewrite(ctx, failed)].join(
+            "\n",
+          ),
           what: gated.filter((s) => s.faults).map((s) => s.target.what),
         }
       : undefined;
@@ -547,12 +559,11 @@ export async function assistantDraftRevision(
   const retry =
     failed.length > 0 && !opts.keep
       ? {
-          system: DRAFT_REVISION_SYSTEM,
-          prompt: draftRevisionRetryPrompt(
-            sent.ctx,
-            draftRevisionRequest(checked, targets, undefined),
-            failed,
-          ),
+          prompt: [
+            DRAFT_REVISION_POINTER,
+            "",
+            sectionsToReviseAgain(sent.ctx, failed),
+          ].join("\n"),
           what: targets
             .filter((t) => failed.some((f) => f.key === t.section))
             .map((t) => t.what),

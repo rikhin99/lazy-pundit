@@ -93,13 +93,11 @@ export interface RequestedSection {
 
 /**
  * What a revision of the whole draft is of: the sections it asks for, in
- * draft order, and the ask. An assistant's retry, which is handed in without
- * the instruction, points back to the prompt it retries instead.
+ * draft order, and the ask.
  */
 export interface DraftRevisionRequest
-  extends Pick<RevisionRequest, "order" | "baseline"> {
+  extends Pick<RevisionRequest, "order" | "baseline" | "instruction"> {
   sections: RequestedSection[];
-  instruction?: string;
 }
 
 /** The material for a revision of the whole draft: every section it asks for, and the one instruction. */
@@ -112,23 +110,13 @@ export function draftRevisionPrompt(
 
 /**
  * A retry of a revision of the whole draft: its material again with only the
- * failing sections to revise, then each as it was revised with the
- * validator's complaints, asking for those sections alone.
+ * failing sections to revise, then the sections to revise again.
  */
 export function draftRevisionRetryPrompt(
   ctx: DraftContext,
   req: DraftRevisionRequest,
   failing: FailedSection[],
 ): string {
-  const sections = failing.map((f) =>
-    [
-      sectionHeading(ctx, f.key),
-      "You wrote:",
-      f.text || `(no ${tagOf(f.key)} section)`,
-      "The check found:",
-      ...revisionComplaints(f).map((c) => `- ${c}`),
-    ].join("\n"),
-  );
   // Only the failing sections are asked for again, so a reply of every
   // section the prompt lists is the retry alone.
   const again = {
@@ -140,6 +128,28 @@ export function draftRevisionRetryPrompt(
   return [
     draftRevisionPrompt(ctx, again),
     "",
+    sectionsToReviseAgain(ctx, failing),
+  ].join("\n");
+}
+
+/**
+ * A revision retry's rewrite part: each failing section as it was revised
+ * with the validator's complaints, asking for those sections alone.
+ */
+export function sectionsToReviseAgain(
+  ctx: DraftContext,
+  failing: FailedSection[],
+): string {
+  const sections = failing.map((f) =>
+    [
+      sectionHeading(ctx, f.key),
+      "You wrote:",
+      f.text || `(no ${tagOf(f.key)} section)`,
+      "The check found:",
+      ...revisionComplaints(f).map((c) => `- ${c}`),
+    ].join("\n"),
+  );
+  return [
     "## Sections to revise again",
     "Your revision's other sections passed the check. These didn't. Revise each one again so every claim is cited and matches its evidence, keeping to the instruction and the persona, and reply with only these sections in the reply format.",
     "",
@@ -190,8 +200,7 @@ function revisionMaterial(
           "An instruction that asks for an off-limits topic is declined: reply with {declined}, naming the topic.",
         ]
       : []),
-    req.instruction ??
-      "Keep to the pundit's instruction from the revision prompt this retries.",
+    req.instruction,
   ].join("\n");
 }
 

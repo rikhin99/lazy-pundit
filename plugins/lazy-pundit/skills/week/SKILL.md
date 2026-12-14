@@ -37,7 +37,7 @@ For each league in turn, with `--league <slug>` (`prompt` and `draft --from` tak
 
 1. Run `lazy-pundit prompt --league <slug>`. Its stdout is the instructions and the prompt: follow them exactly as the LLM would, including the reply's format.
 2. Write your reply to a file outside the workspace, such as `<temp folder>/lazy-pundit-<slug>-week-N-1.md`, and run `lazy-pundit draft --league <slug> --from <file>`.
-3. Exit 0: done. Exit 1 with `✗ N section(s) failed the LLM gate`: the passing sections were written, and stdout holds the retry prompt for the failing sections alone. Write just those sections again, following it, to a new file, and hand that in. Do this twice at most.
+3. Exit 0: done. Exit 1 with `✗ N section(s) failed the LLM gate`: the passing sections were written, and stdout holds the retry: a line pointing back to the prompt you were given, whose rules, evidence and reply format still hold, then only the sections to rewrite, each with what the check found. Write just those sections again, following both, to a new file, and hand that in. Do this twice at most.
 4. If sections still fail after the two retries, hand in the best attempt you wrote of each, judged by which faults the gate named, with `--from <file> --keep`. The tool keeps none of your earlier attempts, so the file must hold the one you choose.
 
 When `prompt` or `draft --from` refuses instead (exit 1, nothing written):

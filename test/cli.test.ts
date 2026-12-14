@@ -356,8 +356,9 @@ test("draft --from with a failing section prints the retry prompt and fails; --k
   );
   expect(failed.stdout).not.toContain("Handed in");
   expect(failed.stdout).toContain(
-    "## Sections to rewrite\nYour draft's other sections passed the check.",
+    "\nThe rules, evidence and reply format are as in the prompt you were given, which `lazy-pundit prompt` prints again.\n\n## Sections to rewrite\nYour draft's other sections passed the check.",
   );
+  expect(failed.stdout).not.toContain("## League-wide items");
   expect(failed.stdout).toContain(
     '### Hail Mary Hustle (team id sleeper:9), section {team=sleeper:9}\nYou wrote:\nThe Hustle are [12-0]{ev=record}.\nThe check found:\n- "12-0" (cites record): wrong, record is 1-7',
   );
@@ -595,7 +596,10 @@ test("revise draft --from writes the passing sections, lists the failing one and
   expect(stdout).toContain(
     `Left as it was, failing the check:\n  Hail Mary Hustle's blurb:\n    - "2-6" (cites record): wrong, record is 1-7\nRevised 12 sections in pundits/rikhin/2025/week-08.md.\n`,
   );
-  expect(stdout).toContain("## Sections to revise again");
+  expect(stdout).toContain(
+    '\nThe instruction, rules, evidence and reply format are as in the revision prompt you were given; `lazy-pundit revise draft "<instruction>" --prompt` prints them again.\n\n## Sections to revise again\n',
+  );
+  expect(stdout).not.toContain("## The pundit's instruction");
   expect(stderr).toContain(
     "✗ 1 section failed the LLM gate, so it wasn't written: Hail Mary Hustle's blurb. Revise the sections the prompt above asks for and hand them in with revise draft --from; after two retries, add --keep to write each one's best attempt.\n",
   );

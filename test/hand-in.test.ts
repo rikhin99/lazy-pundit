@@ -10,6 +10,7 @@ import {
 } from "../src/index.ts";
 import { parseLlmProseFile } from "../src/llm-prose-file.ts";
 import { scriptedLlm } from "./support/llm.ts";
+import { withLlm } from "./support/revision.ts";
 import {
   fearTheTurtle,
   highScore,
@@ -74,6 +75,9 @@ describe("prompt", () => {
 });
 
 const HUSTLE = "sleeper:9";
+/** The first line of a hand-in's retry, in place of the first-draft prompt. */
+const HAND_IN_POINTER =
+  "The rules, evidence and reply format are as in the prompt you were given, which `lazy-pundit prompt` prints again.";
 
 /** A no-key week 8 draft and a file to hand in holding `reply`. */
 async function drafted(reply: string) {
@@ -277,7 +281,7 @@ describe("draft --from", () => {
     const { dir, path, before, file } = await drafted(
       `## {intro}\nA quiet week but for [133.22]{ev=wk.high}.\n\n## {team=${HUSTLE}}\nThe Hustle are [12-0]{ev=record}.\n`,
     );
-    const { system, prompt } = await assistantPrompt(dir);
+    const { prompt } = await assistantPrompt(dir);
 
     const result = await handIn(dir, file);
 
@@ -294,19 +298,42 @@ describe("draft --from", () => {
     );
     expect(Object.keys(prose.prose.blurbs)).toEqual([]);
     expect(result.retry?.what).toEqual(["Hail Mary Hustle's blurb"]);
-    // The retry is the prompt `prompt` prints, then the failing sections.
-    expect(result.retry?.system).toBe(system);
+    // The assistant has the prompt already, so the retry points back to it
+    // and holds only the failing sections.
     const retry = result.retry?.prompt ?? "";
-    expect(retry).toMatch(
-      /^League: Fear The Turtle, 2025 season, after week 8\.\n/,
-    );
-    expect(retry.startsWith(`${prompt}\n\n## Sections to rewrite\n`)).toBe(
-      true,
-    );
+    expect(
+      retry.startsWith(`${HAND_IN_POINTER}\n\n## Sections to rewrite\n`),
+    ).toBe(true);
+    expect(prompt).toContain("\n## League-wide items\n");
+    expect(retry).not.toContain("## League-wide items");
+    expect(retry).not.toContain("## Teams");
     expect(retry).toContain(
       `### Hail Mary Hustle (team id ${HUSTLE}), section {team=${HUSTLE}}\nYou wrote:\nThe Hustle are [12-0]{ev=record}.\nThe check found:\n- "12-0" (cites record): wrong, record is 1-7`,
     );
     expect(retry).not.toContain("section {intro}");
+  });
+
+  test("gives the same sections to rewrite as the keyed gate's retry, which still holds the whole first-draft prompt", async () => {
+    const failing = `## {team=${HUSTLE}}\nThe Hustle are [12-0]{ev=record}.`;
+    const keyed = await withLlm(
+      (await week8Reply()).replace(/## \{team=sleeper:9\}\n[^\n]*/, failing),
+      `## {team=${HUSTLE}}\nThe Hustle are [1-7]{ev=record}.`,
+    );
+    const { llm } = keyed;
+    await draft(keyed.dir, keyed.deps);
+    const { dir, file } = await drafted(failing);
+
+    const result = await handIn(dir, file);
+
+    const [first, again] = llm.requests as [LlmRequest, LlmRequest];
+    expect(again.system).toBe(first.system);
+    expect(
+      again.prompt.startsWith(`${first.prompt}\n\n## Sections to rewrite\n`),
+    ).toBe(true);
+    const handedIn = result.retry?.prompt ?? "";
+    expect(handedIn.slice(handedIn.indexOf("## Sections to rewrite"))).toBe(
+      again.prompt.slice(again.prompt.indexOf("## Sections to rewrite")),
+    );
   });
 
   test("writes a reply's sections in place whatever their order in it", async () => {

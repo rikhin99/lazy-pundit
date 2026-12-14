@@ -380,17 +380,44 @@ describe("revise draft by an assistant", () => {
       failed: [{ section: HUSTLE, complaints: [WRONG_RECORD] }],
     });
     expect(result.retry?.what).toEqual(["Hail Mary Hustle's blurb"]);
+    // The assistant has the revision prompt already, so the retry points
+    // back to it and holds only the failing sections.
     const retry = result.retry?.prompt ?? "";
-    expect(askedIn(retry)).toEqual([HUSTLE]);
-    expect(retry).toContain(
-      "## The pundit's instruction\nKeep to the pundit's instruction from the revision prompt this retries.",
-    );
+    expect(
+      retry.startsWith(
+        'The instruction, rules, evidence and reply format are as in the revision prompt you were given; `lazy-pundit revise draft "<instruction>" --prompt` prints them again.\n\n## Sections to revise again\n',
+      ),
+    ).toBe(true);
+    expect(retry).not.toContain("## Teams");
+    expect(retry).not.toContain("## The pundit's instruction");
     const again = retry.slice(retry.indexOf("## Sections to revise again"));
     expect(again).toContain(`section {team=${HUSTLE}}\nYou wrote:`);
     expect(again).not.toContain(`{team=${BENCH_MOB}}`);
     const { draft } = await draftAndProse(path);
     await allPlain(draft, [HUSTLE]);
     expect(teamSection(draft, HUSTLE)).toBe(hustleBefore);
+  });
+
+  test("--from gives the same sections to revise again as the keyed gate's retry", async () => {
+    const keyed = await draftedWithKey(
+      await failingHustle(),
+      `## {team=${HUSTLE}}\n${RIGHT_HUSTLE}`,
+    );
+    await revise(keyed.dir, keyed.deps, { ...ASK, yes: true });
+    const { dir } = await draftedWeek8();
+
+    const result = await assistantDraftRevision(
+      dir,
+      await replyFile(dir, await failingHustle()),
+      { yes: true },
+    );
+
+    const sent = (keyed.llm.requests[1] as LlmRequest).prompt;
+    const handedIn = result.retry?.prompt ?? "";
+    const heading = "## Sections to revise again";
+    expect(handedIn.slice(handedIn.indexOf(heading))).toBe(
+      sent.slice(sent.indexOf(heading)),
+    );
   });
 
   test("--from with --keep writes a failing section's best attempt with a gate failure", async () => {

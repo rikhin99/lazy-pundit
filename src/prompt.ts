@@ -323,11 +323,23 @@ export function loreBlock(ctx: DraftContext): string {
 }
 
 /**
- * A retry after the LLM gate: the first draft's material, then each failing
- * section as it was written with the validator's complaints, asking for
- * those sections alone.
+ * A retry after the LLM gate: the first draft's material, then the sections
+ * to rewrite.
  */
 export function rewritePrompt(
+  ctx: DraftContext,
+  failing: FailedSection[],
+): string {
+  return [firstDraftPrompt(ctx), "", sectionsToRewrite(ctx, failing)].join(
+    "\n",
+  );
+}
+
+/**
+ * A retry's rewrite part: each failing section as it was written with the
+ * validator's complaints, asking for those sections alone.
+ */
+export function sectionsToRewrite(
   ctx: DraftContext,
   failing: FailedSection[],
 ): string {
@@ -346,8 +358,6 @@ export function rewritePrompt(
     ].join("\n");
   });
   return [
-    firstDraftPrompt(ctx),
-    "",
     "## Sections to rewrite",
     "Your draft's other sections passed the check. These didn't. Rewrite each one so every claim is cited and matches its evidence, keeping to the persona, and reply with only these sections in the reply format.",
     "",

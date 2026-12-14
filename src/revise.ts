@@ -444,11 +444,11 @@ export function editedSections(
 export function draftRevisionRequest(
   checked: CheckedDraft,
   asked: Target[],
-  instruction: string | undefined,
+  instruction: string,
 ): DraftRevisionRequest {
   return {
     sections: asked.map((t) => ({ section: t.section, text: t.text })),
-    ...(instruction !== undefined && { instruction }),
+    instruction,
     order: checked.order,
     baseline: checked.baseline !== undefined,
   };

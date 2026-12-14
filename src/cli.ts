@@ -509,7 +509,7 @@ function printDraftRevision(revision: DraftRevision, decliner: string): void {
  */
 function printRetry(retry: RetryPrompt, next: string): void {
   const failed = retry.what.length;
-  console.log(`\n${retry.system}\n\n${retry.prompt}`);
+  console.log(`\n${retry.prompt}`);
   console.error(
     `${MARKS.fail} ${failed} section${failed === 1 ? "" : "s"} failed the LLM gate, so ${failed === 1 ? "it wasn't" : "they weren't"} written: ${list(retry.what)}. ${next}`,
   );
