@@ -10,13 +10,22 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 - `status` now shows a scored week that `refresh` has seen, before `draft` has run for it. After `refresh` prints `week 13 is scored; start a week 13 draft`, `status` reads `scored week 13 (not drafted) · draft week 12` where it used to keep reading `scored week 12`. The mark goes away once the week-13 draft exists. `refresh` keeps the week in a new file, `.snapshots/scored-week.md`, in the workspace's snapshots folder.
 - The lore-heavy item (`lore in 6 of 11 sections; …`) counts only sections that cite `lore.md`. A section whose only lore is this week's note (`{lore=week}`) is news you asked to have written in, so a draft that works a week note into most blurbs no longer gets the item.
 - The draft and revision instructions spell out three citation rules the check already applied, so a draft written with an API key or an assistant fails the gate and retries less often. Citing the upset of the week, or this week's clinches, needs the team's name inside the brackets: `[Bench Mob pulled the upset of the week]` rather than `[the upset of the week]`. A clinch word goes inside the same brackets as the names. A number in an opening joke is cited where the joke makes it, not only later in the blurb. `check` itself is unchanged.
-- When a hand-in fails the check, the retry `draft --from` prints holds only the sections to rewrite, after a line saying the rules, evidence and reply format are as in the prompt you were given (`lazy-pundit prompt` prints it again). It used to print the whole first-draft prompt again, about 30 KB, on every retry. `revise draft --from` does the same, pointing back to the revision prompt, whose instruction, rules and evidence `revise draft "<instruction>" --prompt` prints again. A draft with an API key still sends the LLM the whole prompt on a retry, since each call stands alone.
+- When a hand-in fails the check, the retry `draft --from` prints holds only the sections to rewrite, after a line saying the rules, evidence and reply format are as in the prompt you were given (`lazy-pundit prompt` prints it again). It used to print the whole first-draft prompt again, about 20 KB for a 12-team league, on every retry. `revise draft --from` does the same, pointing back to the revision prompt, whose instruction, rules and evidence `revise draft "<instruction>" --prompt` prints again. A draft with an API key still sends the LLM the whole prompt on a retry, since each call stands alone.
+- The Claude Code plugin's lore skill no longer asks whether a fact is lasting or for this week only when the fact says which itself, such as one about this week's matchups or chat; it says which it chose when it shows you the line. When you mark a topic off limits, it also points out lore lines that only hint at the topic, such as "they all live in the same city" beside the couple, and offers to reword or remove each one.
 
 ### Fixed
 
 - `revise` prints a team's name as the platform has it. A team named `team c` used to show as `Team c's blurb:` above its change, and in a whole-draft revision's list of sections left failing the check. Now it reads `team c's blurb:`. The week intro still reads `The week intro:`.
 - A movement claim cited as `{ev=move}` is now read by its direction and count, the way an untagged one is. `[down 1 spot]{ev=move}` for a team that dropped a place is verified, so a revision citing a drop no longer fails the gate. A claim in the wrong direction, such as "down 2 spots" for a team that climbed two, is now wrong instead of verified. "Holds steady", "stays put" and the like are verified for a team that didn't move. A revision's instructions now show a drop next to the rise example. This applies to `check` and every revision.
 - A team whose name is only punctuation, such as `??????`, or ends in punctuation, such as `Go Team Go!`, no longer makes a fresh draft fail its own `check`. The stat line's opponent tag used to come back as a hard "empty tag" or as wrong. Now a tag whose words are exactly a team's name or nickname is checked against that whole name, punctuation included.
+
+### Not in it yet
+
+- Yahoo leagues.
+- `season add` and `handles`, for carrying a workspace into a new season.
+- Playoff status for leagues with median scoring or divisions (#159).
+- Setting up a Sleeper league before its draft (#141).
+- A way back to an earlier answer in `init` (#103).
 
 ## 0.1.4
 
