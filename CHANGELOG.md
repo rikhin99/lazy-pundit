@@ -2,6 +2,12 @@
 
 Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pundit#semver:^0` (with npm 12 or later, add `--allow-git=all`). Within 0.x, a release may change the files a workspace holds; its entry says how.
 
+## 0.1.6
+
+### Fixed
+
+- `check` now reads a streak said as a counted run, slide or streak, such as `a seven-game run`, `a 7-game streak`, `a three-game slide` or `a two-game losing run`, and the same counted in weeks, such as `a seven-week run` or `a seven-week heater`. Each is checked against the team's streak, the way "seven straight wins" is: a wrong one is a hard problem. An uncited `seven-game run` used to pass with no problem at all, and `7-game run` got only a soft "unchecked". A run or streak with no direction counts only its length, "winning run" counts as wins, and "losing run" and "slide" count as losses. The same check runs on a keyed `draft`'s and a hand-in's blurbs.
+
 ## 0.1.5
 
 ### Changed

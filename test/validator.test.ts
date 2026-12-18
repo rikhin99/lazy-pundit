@@ -1858,3 +1858,70 @@ describe("the prompt's citation rules for team-valued items, clinch verbs and jo
     ).toContainEqual([expect.stringContaining("clinched"), false]);
   });
 });
+
+describe("a streak said as a counted run, slide or streak", () => {
+  /**
+   * The claims in a blurb where Bench Mob (sleeper:3) are on W9 and Gus Bus
+   * (sleeper:1) on L2, as in the fixture week #214 was found on.
+   */
+  const judged = (team: number | null, text: string) => {
+    const evidence = week8Evidence();
+    Object.assign(evidence.teams[id(3)] as object, { streak: "W9" });
+    Object.assign(evidence.teams[id(1)] as object, { streak: "L2" });
+    return validate(blurb(team, text, { evidence })).claims.map((c) => [
+      c.text,
+      c.status,
+      c.reason,
+    ]);
+  };
+  const MOB_W9 = "sleeper:3/streak is W9";
+  const GUS_L2 = "sleeper:1/streak is L2";
+
+  test.each([
+    ["Bench Mob won again, on a seven-game run.", "seven-game run", MOB_W9],
+    ["Bench Mob won again, on a 7-game run.", "7-game run", MOB_W9],
+    [
+      "Bench Mob won again, on a seven-game streak.",
+      "seven-game streak",
+      MOB_W9,
+    ],
+    ["Bench Mob won again, on a 7-game streak.", "7-game streak", MOB_W9],
+    [
+      "Bench Mob won again, on a seven-game winning run.",
+      "seven-game winning run",
+      MOB_W9,
+    ],
+    [
+      "Gus Bus lost again, on a three-game losing run.",
+      "three-game losing run",
+      GUS_L2,
+    ],
+    ["Gus Bus lost again, on a three-game slide.", "three-game slide", GUS_L2],
+    ["Gus Bus are on a two-game winning run.", "two-game winning run", GUS_L2],
+    ["Bench Mob are on a nine-game slide.", "nine-game slide", MOB_W9],
+    ["Bench Mob won again, on a seven-week run.", "seven-week run", MOB_W9],
+    ["Bench Mob are on a seven-week heater.", "seven-week heater", MOB_W9],
+  ])("intro: %s is wrong", (text, claim, streak) => {
+    expect(judged(null, text)).toEqual([[claim, "wrong", streak]]);
+  });
+
+  test.each([
+    ["Bench Mob won again, on a nine-game run.", "nine-game run", MOB_W9],
+    [
+      "Gus Bus lost again, on a two-game losing run.",
+      "two-game losing run",
+      GUS_L2,
+    ],
+    ["Gus Bus lost again, on a two-game slide.", "two-game slide", GUS_L2],
+    ["Gus Bus are on a two-game run.", "two-game run", GUS_L2],
+    ["Bench Mob won again, on a nine-week run.", "nine-week run", MOB_W9],
+  ])("intro: %s is verified", (text, claim, streak) => {
+    expect(judged(null, text)).toEqual([[claim, "verified", streak]]);
+  });
+
+  test("in the team's own section, the reason names no team", () => {
+    expect(judged(3, "They are on a seven-game run.")).toEqual([
+      ["seven-game run", "wrong", "streak is W9"],
+    ]);
+  });
+});

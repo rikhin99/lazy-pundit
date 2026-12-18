@@ -71,6 +71,11 @@ export const PLAIN_PROSE = [
   "They have 3 low scores this year.",
   // a bare "and" after the "them" clause of a result, with no claim (#128)
   "Bench Mob beat Sam, leaving them stunned and out of answers.",
+  // a run, slide or streak with no "N-game" or "N-week" before it (#214)
+  "Their run game stalled, the slide is real, and the streak talk can stop.",
+  "A late run fell short, and the game streaked past them.",
+  // a counted run or streak that is only the start of a longer compound (#214)
+  "Their two-game run-and-shoot plan was a seven-week streak-breaker.",
 ];
 
 /**
@@ -159,6 +164,27 @@ export const TRUE_UNTAGGED: [number | null, string, (string | null)[]][] = [
     6,
     "Pete lost to Gus Bus by 55, the third loss in a row, and sits at 3-5.",
     ["w8.result", "w8.margin", "streak", "record"],
+  ],
+  // an "N-game" or "N-week" run, slide or streak (#214)
+  [
+    6,
+    "Gus Bus are on a one-game winning run, while Pete is on a three-game slide.",
+    ["sleeper:1/streak", "streak"],
+  ],
+  [
+    1,
+    "Bench Mob (on a seven-week run) and Pete, on a three-game losing run, met other teams.",
+    ["sleeper:3/streak", "sleeper:6/streak"],
+  ],
+  [
+    6,
+    "Gus Bus beat Pete by 55 and stretched a 1-game streak.",
+    ["sleeper:1/w8.result", "sleeper:1/w8.margin", "sleeper:1/streak"],
+  ],
+  [
+    null,
+    "Bench Mob are 7-1, on a seven-game run.",
+    ["sleeper:3/record", "sleeper:3/streak"],
   ],
   [
     7,

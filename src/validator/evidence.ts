@@ -146,7 +146,7 @@ export function agrees(ctx: Ctx, r: Resolved, words: string): boolean {
       const n = firstNum(t);
       if (!n) return false;
       const fact = String(value);
-      const dir = /\b(loss|losses|losing|skid|l's)\b/.test(t)
+      const dir = /\b(loss|losses|losing|skid|slide|l's)\b/.test(t)
         ? "L"
         : /\b(win|wins|winning|heater|w's)\b/.test(t)
           ? "W"
