@@ -1,7 +1,28 @@
 # lazy-pundit
-Weekly power rankings for your fantasy football league, drafted for you with the stats behind them and written in the persona you choose. You put the teams in your order and edit the words. Every claim in the intro and blurbs is checked against the league's data before you publish. It runs on your machine, from the command line.
+
+## What you get
+
+Each week, the pundit gets a drafted power ranking for the fantasy football league: a blurb for every team in the persona you choose, the stats behind the order, and every number and result checked against the league's data before you publish. You keep the order and the words, then post the week to your league chat as text or a phone-sized image. It runs on your machine, from the command line.
+
+![A published week in the broadcast style: the masthead, the week's intro and awards, then the top four teams, each with its record, a blurb and how far it moved since last week](docs/images/demo-week.broadcast.png)
+
+_The league, teams and managers in this image are made up._
 
 It works with [Sleeper](https://docs.sleeper.com/) leagues, and experimentally with ESPN leagues scored by head-to-head points. Lazy Pundit isn't affiliated with Sleeper or ESPN.
+
+**The fastest way to try it.** With git and Node 24 or later (see [Before you install](#before-you-install)), install it and set up your league:
+
+```sh
+npm i -g github:rikhin99/lazy-pundit#semver:^0
+lazy-pundit init
+```
+
+Then draft a week, either of two ways:
+
+- **In Claude Code, with no Anthropic key:** install the plugin with `claude plugin install lazy-pundit --marketplace rikhin99/lazy-pundit`, restart Claude Code, and run `/lazy-pundit:week`. Claude writes the intro and blurbs, and stops to show you the draft.
+- **From the terminal:** run `lazy-pundit draft` in the league's workspace folder. With an Anthropic key, the LLM writes the intro and blurbs.
+
+With neither a key nor an assistant, `draft` writes a stat line for each team instead of a blurb (such as its points rank, streak and latest result), and you write the words yourself. The details are in [Install](#install), [Set up your league](#set-up-your-league), [A week's ranking](#a-weeks-ranking) and [Using Lazy Pundit from Claude Code](#using-lazy-pundit-from-claude-code).
 
 ## Before you install
 
