@@ -1944,6 +1944,9 @@ describe("a margin said as a counted points compound", () => {
     ["Gus Bus suffered a ten-point defeat.", "ten", GUS],
     ["Bench Mob won a 10-point win.", "10", MOB],
     ["Bench Mob won by a 10-point margin.", "10", MOB],
+    ["Bench Mob won a ten point win.", "ten", MOB],
+    ["Bench Mob won a 10 point win.", "10", MOB],
+    ["Bench Mob won by a ten pointer.", "ten", MOB],
   ])("intro: %s is wrong", (text, claim, reason) => {
     expect(judged(null, text)).toEqual([[claim, "wrong", reason]]);
   });
@@ -1965,6 +1968,36 @@ describe("a margin said as a counted points compound", () => {
     expect(judged(null, "Bench Mob won a ten-point game.")).toEqual([]);
     expect(judged(null, "Bench Mob won a 10-point game.")).toEqual([
       ["10", "unchecked", UNMATCHED],
+    ]);
+  });
+});
+
+describe("a week named to open the sentence", () => {
+  /** The claims in an intro on the week-8 fixture, with each one's reason. */
+  const judged = (text: string) =>
+    validate(blurb(null, text)).claims.map((c) => [c.text, c.status, c.reason]);
+  const NO_WEEK_5 = "no week 5 margin in the evidence pack";
+
+  test.each([
+    ["In week 5, Bench Mob won by ten points.", "ten points"],
+    ["In week 5, Bench Mob won a ten-point win.", "ten"],
+    ["During week 5, Bench Mob won by 10.", "10"],
+  ])("%s reads week 5", (text, claim) => {
+    expect(judged(text)).toEqual([[claim, "unchecked", NO_WEEK_5]]);
+  });
+
+  test.each([
+    // the claim's own clause names a week, which wins over the opening one
+    "In week 5, Bench Mob won by ten points this week.",
+    // a week an earlier clause names isn't an opening one
+    "Bench Mob lost in week 5, but won by ten points.",
+    // the opening week stays in its own sentence
+    "In week 5, Bench Mob lost. Bench Mob won by ten points.",
+    // a week named after the claim's clause doesn't reach back
+    "Bench Mob won by ten points, and in week 5 they lost.",
+  ])("%s reads the ranking week", (text) => {
+    expect(judged(text)).toEqual([
+      ["ten points", "wrong", "sleeper:3/w8.margin is 2.71"],
     ]);
   });
 });

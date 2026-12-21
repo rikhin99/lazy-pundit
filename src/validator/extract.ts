@@ -124,8 +124,15 @@ function gap(mStart: number, mEnd: number, start: number, end: number): number {
 }
 
 /**
+ * A week named to open a sentence, before a comma, for every clause after it:
+ * "In week 5, Bench Mob won by ten points."
+ */
+const OPENING_WEEK = /^\s*(?:in|during|for)\s+(?:week|wk)\s*(\d{1,2})\s*,/i;
+
+/**
  * The week a claim at `start`..`end` reads: of the weeks named in the
- * claim's own clause, the nearest one, else the ranking week.
+ * claim's own clause, the nearest one, else the week the sentence opens
+ * with, else the ranking week.
  */
 function namedWeek(
   s: string,
@@ -134,7 +141,8 @@ function namedWeek(
   rankingWeek: number,
 ): number {
   const [from, to] = clauseAt(s, start, end);
-  let best = rankingWeek;
+  const opening = s.match(OPENING_WEEK);
+  let best = opening ? Number(opening[1]) : rankingWeek;
   let bestDist = Number.POSITIVE_INFINITY;
   for (const m of s.slice(from, to).matchAll(NAMED_WEEK)) {
     const d = gap(from + m.index, from + m.index + m[0].length, start, end);
@@ -237,14 +245,15 @@ function ordinalCueAt(
 }
 
 /**
- * What follows a number to make it a week's margin as one compound word ("a
- * ten-point win", "a 10-pointer"). One naming the matchup is left out, since it
- * often means one player's score, and so is one joined on by another hyphen
- * ("win-win"). A number word joined on after a hyphen ("twenty-four") isn't
- * read: the words stop at fourteen, so its last part would be read alone.
+ * What follows a number, after a hyphen or a space, to make it a week's margin
+ * ("a ten-point win", "a 10 point win", "a ten-pointer"). One naming the
+ * matchup is left out, since it often means one player's score, and so is one
+ * joined on by another hyphen ("win-win"). A number word after a tens word
+ * ("twenty-four", "twenty four") isn't read: the words stop at fourteen, so its
+ * last part would be read alone.
  */
 const POINTS_COMPOUND =
-  /-point(?:er|\s+(?:margin|win|victory|blowout|loss|defeat))(?![\w-])/;
+  /[- ]point(?:er|\s+(?:margin|win|victory|blowout|loss|defeat))(?![\w-])/;
 const STARTS_POINTS_COMPOUND = new RegExp(`^${POINTS_COMPOUND.source}`);
 
 /** A number cue: the stat it reads, and where its words start in the sentence. */
@@ -717,7 +726,7 @@ export function extract(ctx: Ctx, s: string): Found[] {
   );
   for (const m of s.matchAll(
     new RegExp(
-      `(?<![\\w.#])(\\d[\\d,]*(?:\\.\\d+)?)(?![\\w.]*\\d)(?!\\s*(?:st|nd|rd|th)\\b)|\\b(${NUMW}) (wins|losses|points)\\b|(?<![\\w-])(${NUMW})(?=${POINTS_COMPOUND.source})`,
+      `(?<![\\w.#])(\\d[\\d,]*(?:\\.\\d+)?)(?![\\w.]*\\d)(?!\\s*(?:st|nd|rd|th)\\b)|\\b(${NUMW}) (wins|losses|points)\\b|(?<![\\w-])(?<!\\b(?:twen|thir|for|fif|six|seven|eigh|nine)ty\\s)(${NUMW})(?=${POINTS_COMPOUND.source})`,
       "gi",
     ),
   )) {

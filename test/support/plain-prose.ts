@@ -79,8 +79,12 @@ export const PLAIN_PROSE = [
   // a points compound that names the matchup, or is only the start of a longer compound (#215)
   "Their ten-point game plan made the trade a two-point win-win.",
   "That three-point loss-leader of a lineup still won.",
+  "Their ten point game plan made the trade a two point win-win.",
+  // a week named to open the sentence, with no claim after it (#215)
+  "In week 3, the kicker finally showed up, and this week nobody did.",
   // a points compound whose number word runs past fourteen (#215)
   "Nobody expects a twenty-four-point blowout.",
+  "Nobody expects a twenty four point blowout.",
 ];
 
 /**
@@ -333,6 +337,8 @@ export const TRUE_UNTAGGED: [number | null, string, (string | null)[]][] = [
     "Bench Mob beat Sam, leaving them 4-4 and fifth in the standings (Bench Mob are 7-1).",
     ["w8.result", "sleeper:12/record", "sleeper:12/standing", "record"],
   ],
+  // a margin said as a counted points compound with a space (#215)
+  [3, "Bench Mob won a 2.71 point win.", ["w8.margin"]],
   // a margin said as a counted points compound, then a clause or brackets after it (#215)
   [
     3,
@@ -348,6 +354,17 @@ export const TRUE_UNTAGGED: [number | null, string, (string | null)[]][] = [
     3,
     "Gus Bus won a 55-point victory (Bench Mob won by 2.71).",
     ["sleeper:1/w8.margin", "w8.margin"],
+  ],
+  // a week named to open the sentence, read by each later clause (#215)
+  [
+    3,
+    "In week 8, Bench Mob won by 2.71 and scored 126.89.",
+    ["w8.margin", "w8.points"],
+  ],
+  [
+    3,
+    "In week 8, Bench Mob won by 2.71 (Gus Bus won by 55).",
+    ["w8.margin", "sleeper:1/w8.margin"],
   ],
 ];
 
