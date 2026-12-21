@@ -14,6 +14,8 @@ A rule that widens which team or stat a claim reads adds to `TRUE_UNTAGGED` a se
 
 A new claim phrase ending in a word that starts compounds adds to `PLAIN_PROSE` a sentence with that word before a hyphen, since `\b` matches at a hyphen. In #214, "two-game run-and-shoot" read as a streak until the spec review's probe.
 
+A fix that widens a claim phrase an earlier spec review probed (a new joiner, a new word form) reruns that review's scratch probes on the widened form before the next review; the probes' paths are in its report. In #215, letting a space join "ten point win" reopened "twenty four point", which the first review's probe had closed for the hyphen, and only the second spec review found it.
+
 A claim phrase holding an _Avoid_ word ("N-game run") stays inside string literals: comments and test titles name it in other words ("a counted run"), since `glossary-terms` reads them. In #214 a comment and a `describe` title cost a red run, as a test title did in #178.
 
 A change that fixes a reading `CUE_PAIRS_MISREAD` in `scripts/claims-diff-report.ts` lists turns `test/claims-diff-report.test.ts` red: take the sentence off that list.
