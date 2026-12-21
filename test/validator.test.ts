@@ -1925,3 +1925,46 @@ describe("a streak said as a counted run, slide or streak", () => {
     ]);
   });
 });
+
+describe("a margin said as a counted points compound", () => {
+  /** The claims in a blurb on the week-8 fixture, with each one's reason. */
+  const judged = (team: number | null, text: string) =>
+    validate(blurb(team, text)).claims.map((c) => [c.text, c.status, c.reason]);
+  // week 8: Bench Mob (sleeper:3) won by 2.71, Gus Bus (sleeper:1) by 55
+  const MOB = "sleeper:3/w8.margin is 2.71";
+  const GUS = "sleeper:1/w8.margin is 55";
+
+  test.each([
+    ["Bench Mob won by a ten-point margin.", "ten", MOB],
+    ["Bench Mob won a ten-point win.", "ten", MOB],
+    ["Bench Mob won a ten-point victory.", "ten", MOB],
+    ["Bench Mob won a ten-point blowout.", "ten", MOB],
+    ["Bench Mob won by a ten-pointer.", "ten", MOB],
+    ["Gus Bus took a ten-point loss.", "ten", GUS],
+    ["Gus Bus suffered a ten-point defeat.", "ten", GUS],
+    ["Bench Mob won a 10-point win.", "10", MOB],
+    ["Bench Mob won by a 10-point margin.", "10", MOB],
+  ])("intro: %s is wrong", (text, claim, reason) => {
+    expect(judged(null, text)).toEqual([[claim, "wrong", reason]]);
+  });
+
+  test.each([
+    ["Bench Mob won a 2.71-point win.", "2.71"],
+    ["Bench Mob won by a 2.71-point margin.", "2.71"],
+  ])("intro: %s is verified", (text, claim) => {
+    expect(judged(null, text)).toEqual([[claim, "verified", MOB]]);
+  });
+
+  test("in the team's own section, the reason names no team", () => {
+    expect(judged(3, "They won a ten-point win.")).toEqual([
+      ["ten", "wrong", "w8.margin is 2.71"],
+    ]);
+  });
+
+  test("a points compound naming the matchup is no margin", () => {
+    expect(judged(null, "Bench Mob won a ten-point game.")).toEqual([]);
+    expect(judged(null, "Bench Mob won a 10-point game.")).toEqual([
+      ["10", "unchecked", UNMATCHED],
+    ]);
+  });
+});

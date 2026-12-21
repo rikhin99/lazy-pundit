@@ -236,6 +236,17 @@ function ordinalCueAt(
   return best ?? ordinalKey(nearby, week);
 }
 
+/**
+ * What follows a number to make it a week's margin as one compound word ("a
+ * ten-point win", "a 10-pointer"). One naming the matchup is left out, since it
+ * often means one player's score, and so is one joined on by another hyphen
+ * ("win-win"). A number word joined on after a hyphen ("twenty-four") isn't
+ * read: the words stop at fourteen, so its last part would be read alone.
+ */
+const POINTS_COMPOUND =
+  /-point(?:er|\s+(?:margin|win|victory|blowout|loss|defeat))(?![\w-])/;
+const STARTS_POINTS_COMPOUND = new RegExp(`^${POINTS_COMPOUND.source}`);
+
 /** A number cue: the stat it reads, and where its words start in the sentence. */
 export interface Cue {
   key: string;
@@ -706,18 +717,20 @@ export function extract(ctx: Ctx, s: string): Found[] {
   );
   for (const m of s.matchAll(
     new RegExp(
-      `(?<![\\w.#])(\\d[\\d,]*(?:\\.\\d+)?)(?![\\w.]*\\d)(?!\\s*(?:st|nd|rd|th)\\b)|\\b(${NUMW}) (wins|losses|points)\\b`,
+      `(?<![\\w.#])(\\d[\\d,]*(?:\\.\\d+)?)(?![\\w.]*\\d)(?!\\s*(?:st|nd|rd|th)\\b)|\\b(${NUMW}) (wins|losses|points)\\b|(?<![\\w-])(${NUMW})(?=${POINTS_COMPOUND.source})`,
       "gi",
     ),
   )) {
     const before = low.slice(Math.max(0, m.index - 30), m.index);
     if (/\b(week|wk|w)\s*$/.test(before)) continue;
-    const token = (m[1] ?? m[2]) as string;
+    const token = (m[1] ?? m[2] ?? m[4]) as string;
     if (m[1] && /^(19|20)\d\d$/.test(token)) continue;
     const num = parseNum(token) as Num;
     const tailStart = m.index + m[0].length;
     const week = weekAt(m.index, tailStart);
-    const byMargin = /\bby\s*$/.test(before);
+    const byMargin =
+      /\bby\s*$/.test(before) ||
+      STARTS_POINTS_COMPOUND.test(low.slice(tailStart));
     const cue =
       byMargin || triggerCounts.has(m.index)
         ? null

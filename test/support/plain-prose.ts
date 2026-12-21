@@ -76,6 +76,11 @@ export const PLAIN_PROSE = [
   "A late run fell short, and the game streaked past them.",
   // a counted run or streak that is only the start of a longer compound (#214)
   "Their two-game run-and-shoot plan was a seven-week streak-breaker.",
+  // a points compound that names the matchup, or is only the start of a longer compound (#215)
+  "Their ten-point game plan made the trade a two-point win-win.",
+  "That three-point loss-leader of a lineup still won.",
+  // a points compound whose number word runs past fourteen (#215)
+  "Nobody expects a twenty-four-point blowout.",
 ];
 
 /**
@@ -327,6 +332,22 @@ export const TRUE_UNTAGGED: [number | null, string, (string | null)[]][] = [
     3,
     "Bench Mob beat Sam, leaving them 4-4 and fifth in the standings (Bench Mob are 7-1).",
     ["w8.result", "sleeper:12/record", "sleeper:12/standing", "record"],
+  ],
+  // a margin said as a counted points compound, then a clause or brackets after it (#215)
+  [
+    3,
+    "Bench Mob won a 2.71-point win and sit at 7-1.",
+    ["w8.margin", "record"],
+  ],
+  [
+    3,
+    "Gus Bus won by a 55-pointer and sit at 4-4.",
+    ["sleeper:1/w8.margin", "sleeper:1/record"],
+  ],
+  [
+    3,
+    "Gus Bus won a 55-point victory (Bench Mob won by 2.71).",
+    ["sleeper:1/w8.margin", "w8.margin"],
   ],
 ];
 
