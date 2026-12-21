@@ -1275,6 +1275,9 @@ describe("the repo's hooks", () => {
     ],
     ["grep -n '^##' CHANGELOG.md", 0],
     ["grep -n espn docs/agents/module-map.md | cut -c1-200", 0],
+    // In #214, a basic-regex alternation's `\|` hid the file name (5k).
+    ["grep -n -i 'valid\\|claim' docs/agents/module-map.md | head -30", 2],
+    ["grep -n 'valid\\|claim' docs/agents/module-map.md | cut -c1-200", 0],
     ["grep -rn handle src", 0],
     [
       "awk -v t='checkLeague' '{i=index($0,t); if(i) print NR\": \"substr($0,(i>150?i-150:1),300)}' docs/agents/module-map.md",

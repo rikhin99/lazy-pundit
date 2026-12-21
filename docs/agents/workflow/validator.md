@@ -12,6 +12,10 @@ A claim phrase that reads data `blurb()` doesn't pass (house rules) runs `PLAIN_
 
 A rule that widens which team or stat a claim reads adds to `TRUE_UNTAGGED` a sentence matching the new trigger where the old reading is still right. In #128 a bare "and" after "them" began reading the team that lost, and "leaving them 4-4 and sit first" turned wrong; only the spec review's probes found it.
 
+A new claim phrase ending in a word that starts compounds adds to `PLAIN_PROSE` a sentence with that word before a hyphen, since `\b` matches at a hyphen. In #214, "two-game run-and-shoot" read as a streak until the spec review's probe.
+
+A claim phrase holding an _Avoid_ word ("N-game run") stays inside string literals: comments and test titles name it in other words ("a counted run"), since `glossary-terms` reads them. In #214 a comment and a `describe` title cost a red run, as a test title did in #178.
+
 A change that fixes a reading `CUE_PAIRS_MISREAD` in `scripts/claims-diff-report.ts` lists turns `test/claims-diff-report.test.ts` red: take the sentence off that list.
 
 ## A new claim status

@@ -6,7 +6,9 @@
 # around a term, an awk window: a `grep -o` one hits ugrep's complexity limit
 # (#83's retro; three tries in #123's).
 input=$(cat)
-cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // ""')
+# A basic-regex alternation's `\|` is no pipe: read as one, it hid the file
+# name from the match below (#214's retro, 5k).
+cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // ""' | sed 's/\\|/ /g')
 
 if printf '%s' "$cmd" | grep -Eq '(grep|sed|cat|head|tail)\b[^;&|]*(module-map\.md|CHANGELOG\.md)'; then
   if printf '%s' "$cmd" | grep -Eq "grep +([^;&|]* )?-[A-Za-z]*o|grep +([^;&|]* )?['\"]?\^#|\| *cut "; then
