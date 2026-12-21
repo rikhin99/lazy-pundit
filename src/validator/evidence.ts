@@ -146,9 +146,10 @@ export function agrees(ctx: Ctx, r: Resolved, words: string): boolean {
       const n = firstNum(t);
       if (!n) return false;
       const fact = String(value);
-      const dir = /\b(loss|losses|losing|skid|slide|l's)\b/.test(t)
+      // a verb before the count ("lost nine straight") says the side too
+      const dir = /\b(loss|losses|losing|skid|slide|l's|lost|dropped)\b/.test(t)
         ? "L"
-        : /\b(win|wins|winning|heater|w's)\b/.test(t)
+        : /\b(win|wins|winning|heater|w's|won|beaten)\b/.test(t)
           ? "W"
           : null;
       return n.num.n === Number(fact.slice(1)) && (!dir || dir === fact[0]);

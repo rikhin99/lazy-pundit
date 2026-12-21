@@ -1859,23 +1859,25 @@ describe("the prompt's citation rules for team-valued items, clinch verbs and jo
   });
 });
 
+/**
+ * The claims in a blurb where Bench Mob (sleeper:3) are on W9 and Gus Bus
+ * (sleeper:1) on L2, as in the fixture week #214 and #216 were found on.
+ */
+function streakClaimsOnW9L2(team: number | null, text: string) {
+  const evidence = week8Evidence();
+  Object.assign(evidence.teams[id(3)] as object, { streak: "W9" });
+  Object.assign(evidence.teams[id(1)] as object, { streak: "L2" });
+  return validate(blurb(team, text, { evidence })).claims.map((c) => [
+    c.text,
+    c.status,
+    c.reason,
+  ]);
+}
+const MOB_W9 = "sleeper:3/streak is W9";
+const GUS_L2 = "sleeper:1/streak is L2";
+
 describe("a streak said as a counted run, slide or streak", () => {
-  /**
-   * The claims in a blurb where Bench Mob (sleeper:3) are on W9 and Gus Bus
-   * (sleeper:1) on L2, as in the fixture week #214 was found on.
-   */
-  const judged = (team: number | null, text: string) => {
-    const evidence = week8Evidence();
-    Object.assign(evidence.teams[id(3)] as object, { streak: "W9" });
-    Object.assign(evidence.teams[id(1)] as object, { streak: "L2" });
-    return validate(blurb(team, text, { evidence })).claims.map((c) => [
-      c.text,
-      c.status,
-      c.reason,
-    ]);
-  };
-  const MOB_W9 = "sleeper:3/streak is W9";
-  const GUS_L2 = "sleeper:1/streak is L2";
+  const judged = streakClaimsOnW9L2;
 
   test.each([
     ["Bench Mob won again, on a seven-game run.", "seven-game run", MOB_W9],
@@ -1922,6 +1924,54 @@ describe("a streak said as a counted run, slide or streak", () => {
   test("in the team's own section, the reason names no team", () => {
     expect(judged(3, "They are on a seven-game run.")).toEqual([
       ["seven-game run", "wrong", "streak is W9"],
+    ]);
+  });
+});
+
+describe("a streak said with its verb before the count", () => {
+  const judged = streakClaimsOnW9L2;
+
+  test.each([
+    ["Bench Mob have lost nine straight.", "lost nine straight", MOB_W9],
+    ["Bench Mob have lost nine in a row.", "lost nine in a row", MOB_W9],
+    ["Bench Mob have lost nine consecutive.", "lost nine consecutive", MOB_W9],
+    [
+      "Bench Mob have lost nine straight games.",
+      "lost nine straight games",
+      MOB_W9,
+    ],
+    ["Bench Mob have now lost nine straight.", "lost nine straight", MOB_W9],
+    [
+      "Bench Mob lost their last nine straight.",
+      "lost their last nine straight",
+      MOB_W9,
+    ],
+    ["Bench Mob have dropped nine straight.", "dropped nine straight", MOB_W9],
+    ["Gus Bus have won two straight.", "won two straight", GUS_L2],
+    ["Gus Bus have won two in a row.", "won two in a row", GUS_L2],
+    ["Gus Bus have won two consecutive.", "won two consecutive", GUS_L2],
+    ["Bench Mob have won seven straight.", "won seven straight", MOB_W9],
+  ])("intro: %s is wrong", (text, claim, streak) => {
+    expect(judged(null, text)).toEqual([[claim, "wrong", streak]]);
+  });
+
+  test.each([
+    ["Bench Mob have won nine straight.", "won nine straight", MOB_W9],
+    ["Bench Mob have beaten nine straight.", "beaten nine straight", MOB_W9],
+    ["Gus Bus have lost two straight.", "lost two straight", GUS_L2],
+    ["Gus Bus have dropped two straight.", "dropped two straight", GUS_L2],
+    ["Bench Mob are on nine straight.", "nine straight", MOB_W9],
+    ["Bench Mob have taken nine straight.", "nine straight", MOB_W9],
+  ])("intro: %s is verified", (text, claim, streak) => {
+    expect(judged(null, text)).toEqual([[claim, "verified", streak]]);
+  });
+
+  test.each([
+    [3, "They have [lost 9 straight]{ev=streak}.", "lost 9 straight", "W9"],
+    [1, "They have [won 2 straight]{ev=streak}.", "won 2 straight", "L2"],
+  ])("tagged, in section %s: %s is wrong", (team, text, claim, streak) => {
+    expect(judged(team, text)).toEqual([
+      [claim, "wrong", `streak is ${streak}`],
     ]);
   });
 });

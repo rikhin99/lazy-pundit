@@ -85,6 +85,8 @@ export const PLAIN_PROSE = [
   // a points compound whose number word runs past fourteen (#215)
   "Nobody expects a twenty-four-point blowout.",
   "Nobody expects a twenty four point blowout.",
+  // a streak's verbs with no count after them (#216)
+  "They lost the toss, won the crowd, got beaten deep, and dropped a pass straight into the end zone.",
 ];
 
 /**
@@ -365,6 +367,17 @@ export const TRUE_UNTAGGED: [number | null, string, (string | null)[]][] = [
     3,
     "In week 8, Bench Mob won by 2.71 (Gus Bus won by 55).",
     ["w8.margin", "sleeper:1/w8.margin"],
+  ],
+  // a streak with its verb before the count (#216)
+  [
+    3,
+    "Bench Mob have now won seven straight and sit at 7-1, while Pete lost their last three in a row.",
+    ["streak", "record", "sleeper:6/streak"],
+  ],
+  [
+    6,
+    "Pete have dropped three straight (Bench Mob have won seven consecutive).",
+    ["streak", "sleeper:3/streak"],
   ],
 ];
 

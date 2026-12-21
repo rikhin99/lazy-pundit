@@ -595,12 +595,13 @@ export function extract(ctx: Ctx, s: string): Found[] {
     });
   }
 
-  // streaks: "three straight (losses)", a counted heater, skid, slide, run or
+  // streaks: "three straight (losses)", with its verb before the count ("lost
+  // (their last) three straight"), a counted heater, skid, slide, run or
   // streak ("seven-week run"), "three losses in a row", "the third loss in a
   // row"
   for (const m of s.matchAll(
     new RegExp(
-      `\\b(?:\\d+(?:st|nd|rd|th)?|${NUMW}|${ORDW})(?:[- ]games?)?(?: straight| consecutive| in a row)+(?! weeks?\\b)(?:\\s+(?:wins?|losses|loss|games|w's|l's|heater|skid|win(?:ning)? streak|losing streak)\\b)?|\\b(?:\\d+|${NUMW})[- ](?:game|week) (?:heater|skid|slide|win(?:ning)? streak|winning run|losing (?:streak|run)|run|streak)\\b(?!-)|\\b(?:\\d+(?:st|nd|rd|th)?|${NUMW}|${ORDW}) (?:wins?|loss(?:es)?) in a row\\b`,
+      `\\b(?:(?:won|beaten|lost|dropped) (?:(?:their|the) last )?)?(?:\\d+(?:st|nd|rd|th)?|${NUMW}|${ORDW})(?:[- ]games?)?(?: straight| consecutive| in a row)+(?! weeks?\\b)(?:\\s+(?:wins?|losses|loss|games|w's|l's|heater|skid|win(?:ning)? streak|losing streak)\\b)?|\\b(?:\\d+|${NUMW})[- ](?:game|week) (?:heater|skid|slide|win(?:ning)? streak|winning run|losing (?:streak|run)|run|streak)\\b(?!-)|\\b(?:\\d+(?:st|nd|rd|th)?|${NUMW}|${ORDW}) (?:wins?|loss(?:es)?) in a row\\b`,
       "gi",
     ),
   )) {
