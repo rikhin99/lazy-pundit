@@ -1951,6 +1951,13 @@ describe("a streak said with its verb before the count", () => {
     ["Gus Bus have won two in a row.", "won two in a row", GUS_L2],
     ["Gus Bus have won two consecutive.", "won two consecutive", GUS_L2],
     ["Bench Mob have won seven straight.", "won seven straight", MOB_W9],
+    [
+      "Bench Mob lost their ninth straight.",
+      "lost their ninth straight",
+      MOB_W9,
+    ],
+    ["Bench Mob have lost the 9th straight.", "lost the 9th straight", MOB_W9],
+    ["Gus Bus won their second straight.", "won their second straight", GUS_L2],
   ])("intro: %s is wrong", (text, claim, streak) => {
     expect(judged(null, text)).toEqual([[claim, "wrong", streak]]);
   });
@@ -1962,8 +1969,28 @@ describe("a streak said with its verb before the count", () => {
     ["Gus Bus have dropped two straight.", "dropped two straight", GUS_L2],
     ["Bench Mob are on nine straight.", "nine straight", MOB_W9],
     ["Bench Mob have taken nine straight.", "nine straight", MOB_W9],
+    ["Bench Mob won their ninth straight.", "won their ninth straight", MOB_W9],
+    ["Gus Bus lost their 2nd straight.", "lost their 2nd straight", GUS_L2],
   ])("intro: %s is verified", (text, claim, streak) => {
     expect(judged(null, text)).toEqual([[claim, "verified", streak]]);
+  });
+
+  test.each([
+    ["Bench Mob nearly lost nine straight.", "nearly lost nine straight"],
+    ["Bench Mob almost won nine straight.", "almost won nine straight"],
+    ["Gus Bus almost won two in a row.", "almost won two in a row"],
+    [
+      "Gus Bus nearly lost their last two straight.",
+      "nearly lost their last two straight",
+    ],
+  ])("intro: %s is unchecked, whatever the streak", (text, claim) => {
+    expect(judged(null, text)).toEqual([
+      [
+        claim,
+        "unchecked",
+        "a hedged streak; only a streak said outright is checked",
+      ],
+    ]);
   });
 
   test.each([

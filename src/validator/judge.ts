@@ -46,6 +46,9 @@ export function show(ctx: Ctx, r: Resolved): string {
 export const LOOSE_PLAYOFF_PHRASE =
   "a loose playoff phrase; only clinched, a bye or eliminated is checked";
 
+/** Why "nearly lost nine straight" is unchecked: it says what didn't quite happen. */
+const HEDGED_STREAK = "a hedged streak; only a streak said outright is checked";
+
 /** Judges an untagged claim against its claim's team's stats only. */
 export function judge(
   ctx: Ctx,
@@ -192,6 +195,9 @@ export function judge(
     return hits;
   };
 
+  if (shape.nearMiss) {
+    return none("unchecked", HEDGED_STREAK);
+  }
   if (shape.keys.length) {
     const hits = hitsFor(shape.keys);
     if (hits.length)

@@ -87,6 +87,7 @@ export const PLAIN_PROSE = [
   "Nobody expects a twenty four point blowout.",
   // a streak's verbs with no count after them (#216)
   "They lost the toss, won the crowd, got beaten deep, and dropped a pass straight into the end zone.",
+  "They nearly lost the plot, almost won the crowd back, and lost their first fan straight away.",
 ];
 
 /**
@@ -378,6 +379,11 @@ export const TRUE_UNTAGGED: [number | null, string, (string | null)[]][] = [
     6,
     "Pete have dropped three straight (Bench Mob have won seven consecutive).",
     ["streak", "sleeper:3/streak"],
+  ],
+  [
+    6,
+    "Pete lost their third straight, while Bench Mob won their seventh straight and sit at 7-1.",
+    ["streak", "sleeper:3/streak", "sleeper:3/record"],
   ],
 ];
 

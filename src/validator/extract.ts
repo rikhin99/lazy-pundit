@@ -62,6 +62,8 @@ export type Shape =
       ordinal?: boolean;
       /** A score-shaped record, also tried as a score. */
       score?: ScoreWords;
+      /** A streak said as something that didn't quite happen: "nearly lost nine straight". */
+      nearMiss?: boolean;
     }
   | { type: "place"; test: (place: number) => boolean; key: string }
   | { type: "move"; by: number | "new" }
@@ -596,18 +598,20 @@ export function extract(ctx: Ctx, s: string): Found[] {
   }
 
   // streaks: "three straight (losses)", with its verb before the count ("lost
-  // (their last) three straight"), a counted heater, skid, slide, run or
-  // streak ("seven-week run"), "three losses in a row", "the third loss in a
-  // row"
+  // (their last) three straight", "won their third straight"), a counted
+  // heater, skid, slide, run or streak ("seven-week run"), "three losses in a
+  // row", "the third loss in a row". "nearly" or "almost" before the verb
+  // joins the claim as a hedge.
   for (const m of s.matchAll(
     new RegExp(
-      `\\b(?:(?:won|beaten|lost|dropped) (?:(?:their|the) last )?)?(?:\\d+(?:st|nd|rd|th)?|${NUMW}|${ORDW})(?:[- ]games?)?(?: straight| consecutive| in a row)+(?! weeks?\\b)(?:\\s+(?:wins?|losses|loss|games|w's|l's|heater|skid|win(?:ning)? streak|losing streak)\\b)?|\\b(?:\\d+|${NUMW})[- ](?:game|week) (?:heater|skid|slide|win(?:ning)? streak|winning run|losing (?:streak|run)|run|streak)\\b(?!-)|\\b(?:\\d+(?:st|nd|rd|th)?|${NUMW}|${ORDW}) (?:wins?|loss(?:es)?) in a row\\b`,
+      `\\b(?:(?:(?:nearly|almost) )?(?:won|beaten|lost|dropped) (?:(?:their|the) (?:last )?)?)?(?:\\d+(?:st|nd|rd|th)?|${NUMW}|${ORDW})(?:[- ]games?)?(?: straight| consecutive| in a row)+(?! weeks?\\b)(?:\\s+(?:wins?|losses|loss|games|w's|l's|heater|skid|win(?:ning)? streak|losing streak)\\b)?|\\b(?:\\d+|${NUMW})[- ](?:game|week) (?:heater|skid|slide|win(?:ning)? streak|winning run|losing (?:streak|run)|run|streak)\\b(?!-)|\\b(?:\\d+(?:st|nd|rd|th)?|${NUMW}|${ORDW}) (?:wins?|loss(?:es)?) in a row\\b`,
       "gi",
     ),
   )) {
     add(m.index, m.index + m[0].length, {
       type: "stat",
       keys: ["streak"],
+      ...(/^(?:nearly|almost) /i.test(m[0]) ? { nearMiss: true } : {}),
     });
   }
 
