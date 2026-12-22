@@ -1098,6 +1098,8 @@ describe("the repo's hooks", () => {
   ];
   test.each([
     ...RUNS_A_FILE.map((head): [string, number] => [head, 0]),
+    ["npx vitest run test/hooks.test.ts", 0],
+    ["npm run -s format", 0],
     ["node -e 'console.log(1)'", 2],
     ["node -p '1'", 2],
     ["node --eval '1'", 2],
@@ -1212,6 +1214,113 @@ describe("the repo's hooks", () => {
     });
     expect(run.status).toBe(2);
     expect(run.stderr).toContain("check that node runs");
+  });
+
+  // At #155 a word the shell expands went unread where it could become a
+  // body-file flag, or a `cd` before a relative body file (#157). The flag's
+  // value and the first positional word (a number, tag, label or endpoint)
+  // can't become a flag, so they pass.
+  const ABS_CLEAN = `${CALL_DIR}/clean.md`;
+  test.each([
+    ["F=--body-file; gh issue comment 1 $F c.md", 2],
+    ['F=--body-file; gh issue comment 1 "$F" c.md', 2],
+    [`F=--body-file; gh issue comment 1 \${F} c.md`, 2],
+    ["F=-F; gh issue comment 1 $F c.md", 2],
+    ["F=--body-file=c.md; gh issue comment 1 $F", 2],
+    ["gh issue comment 1 $(echo --body-file) c.md", 2],
+    ["gh issue comment 1 `echo --body-file` c.md", 2],
+    ["gh issue comment 1 --body-$X c.md", 2],
+    ['gh issue comment 1 "--body-$X" c.md', 2],
+    ["gh issue comment 1 '--body-'$X c.md", 2],
+    ["gh issue comment 1 --$X c.md", 2],
+    ["gh issue comment 1 -$X c.md", 2],
+    ["gh issue comment 1 -w$X c.md", 2],
+    [`gh issue comment 1 \${F:-} c.md`, 2],
+    ["F=--body-file; gh issue comment 1 -- $F c.md", 2],
+    ["F=--body-file; gh -R o/r issue comment 1 $F c.md", 2],
+    ["F=--body-file; gh issue comment --repo o/r 1 $F c.md", 2],
+    ["F=--body-file; gh pr review 1 --comment $F c.md", 2],
+    ["F=--body-file; gh pr review 1 -c $F c.md", 2],
+    ["F=--body-file; gh pr review 1 -a $F c.md", 2],
+    ["F=--input; gh api repos/o/r/issues/1/comments $F c.md", 2],
+    ["gh release create v1 --notes-$X c.md", 2],
+    ["F=--body-file; bash -c 'gh issue comment 1 $F c.md'", 2],
+    ...runnerRows("gh issue comment 1 $F", "c.md").map(
+      ([form, status]): [string, number] => [`F=--body-file; ${form}`, status],
+    ),
+    [`\${X:-cd} sub && gh issue comment 1 --body-file clean.md`, 2],
+    [`"\${X:-cd}" sub && gh issue comment 1 --body-file clean.md`, 2],
+    ["if true; then $C sub; fi && gh issue comment 1 --body-file clean.md", 2],
+    ["C=cd; $C sub && gh issue comment 1 --body-file clean.md", 2],
+    ["C=cd; command $C sub && gh issue comment 1 --body-file clean.md", 2],
+    ["C=cd; builtin $C sub && gh issue comment 1 --body-file clean.md", 2],
+    ["X=d; c$X sub && gh issue comment 1 --body-file clean.md", 2],
+    ["C=cd; FOO=1 $C sub && gh issue comment 1 --body-file clean.md", 2],
+    ["P=pushd; $P sub; gh api graphql -F body=@clean.md", 2],
+    ["$(echo cd) sub && gh issue comment 1 --body-file clean.md", 2],
+    ['gh issue comment "$N" --body-file clean.md', 0],
+    ['gh pr review "$N" --approve --body-file clean.md', 0],
+    ['gh issue comment 1 --body-file clean.md --repo "$REPO"', 0],
+    ['gh issue comment 1 --title "$T" --body-file clean.md', 0],
+    [`C=cd; $C sub && gh issue comment 1 --body-file ${ABS_CLEAN}`, 0],
+    ['gh release create "$TAG" --notes-file clean.md', 0],
+    ['gh label create "$L" --color fff --description x', 0],
+    ['gh api "$URL"', 0],
+    ['gh -R "$R" issue comment 1 --body-file clean.md', 0],
+    ['gh issue comment 1 -R "$R" --body-file clean.md', 0],
+    ['gh issue comment 1 --repo="$R" --body-file clean.md', 0],
+    ['gh issue comment 1 --body "$B"', 0],
+    ["gh issue comment 1 --body-file clean.md --body x$F", 0],
+    ["gh issue comment 1 $'$F' clean.md", 0],
+    [
+      'gh issue view "$N" --json "$J"; gh issue comment 1 --body-file clean.md',
+      0,
+    ],
+    ['gh api repos/o/r/issues --jq "$Q"', 0],
+    ['gh pr review 1 --approve -b "$B"', 0],
+    ['echo "$X" && gh issue comment 1 --body-file clean.md', 0],
+    ["C=cd; $C sub && gh issue comment 1 --body-file ~/clean.md", 0],
+    ["gh issue comment 1 --body-file clean.md; C=cd; $C sub", 0],
+    ["git commit -m 'F=--body-file; gh issue comment 1 $F c.md'", 0],
+    [
+      "command cat <<'EOF'\nC=cd; $C sub && gh issue comment 1 --body-file clean.md\nEOF",
+      0,
+    ],
+    // A command whose number is optional reads a flag in its place, so the
+    // word passes only before a written-out body-file flag, which gh keeps
+    // as the last; one with no number never passes it.
+    ["F=--body-file; gh pr comment $F c.md", 2],
+    ["F=--body-file; gh pr comment --repo o/r $F c.md", 2],
+    ["F=--body-file; gh -R o/r pr comment $F c.md", 2],
+    ["F=--body-file; gh pr edit $F c.md", 2],
+    ["F=--body-file; gh pr merge $F c.md", 2],
+    ["F=--body-file; gh pr review --approve $F c.md", 2],
+    ["F=--body-file; gh pr review --body-file clean.md $F c.md", 2],
+    ["F=--notes-file; gh repo edit $F c.md", 2],
+    ["F=--body-file; gh pr create $F c.md", 2],
+    ["F=--body-file; gh issue create --title t $F c.md", 2],
+    ["F=--body-file; gh pr create $F c.md --body-file clean.md", 2],
+    ['gh pr comment "$N" -F clean.md', 0],
+    ['gh issue close "$N" --comment x', 0],
+  ])(
+    "denylist-gh.sh on a word that could expand to a flag or a cd, %s exits %i",
+    (command, status) => {
+      expect(fromCall(command).status).toBe(status);
+    },
+  );
+  test("denylist-gh.sh names a flag it can't tell, saying to write it out", () => {
+    const run = fromCall("F=--body-file; gh issue comment 1 $F c.md");
+    expect(run.stderr).toBe(
+      "denylist-gh.sh couldn't tell which flag $F is, since the hook doesn't expand shell variables or $(…), so its text wasn't checked for real names: write the flag out in full.\n",
+    );
+  });
+  test("denylist-gh.sh names a cd it can't tell, saying to name the file", () => {
+    const run = fromCall(
+      "C=cd; $C sub && gh issue comment 1 --body-file clean.md",
+    );
+    expect(run.stderr).toBe(
+      "denylist-gh.sh couldn't tell whether $C runs cd before gh, since the hook doesn't expand shell variables or $(…), so its text wasn't checked for real names: name the file by its absolute path.\n",
+    );
   });
 
   // Until #156 the hook read a `gh api` call only when its text held a body

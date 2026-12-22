@@ -12,7 +12,8 @@
  * which text `gh` reads and exits 2. Where the hook can't tell, it refuses
  * (#153): a body from stdin that isn't a heredoc, a `~` the shell leaves as it
  * is, a relative path after `cd`, a path through a variable, a file it can't
- * read.
+ * read, and a word the shell expands where a body-file flag, or a `cd` before
+ * a relative body file, could stand (#157).
  *
  * Quoted text and heredoc bodies are read as commands too when the command
  * gives text to a shell or turns it into words: a shell or `eval`, `xargs`
@@ -40,6 +41,8 @@ interface Word {
   quoted: boolean;
   /** Holds `$X`, `${…}`, `$(…)` or a backtick, quoted or not. */
   expands: boolean;
+  /** Its value before its first expansion, when it holds one. */
+  lead: string | undefined;
   /** Holds an expansion outside quotes, which the shell splits into words. */
   splits: boolean;
   /** Holds `$@`, `$*` or `${a[@]}`, which can turn text into words. */
@@ -129,7 +132,38 @@ const VALUE_LETTERS = new Set("abfHlmpqRrtTX".split(""));
  * A long flag that may name a body file, with its value next or after `=`
  * (`gh api`'s `--field` names one only as `<key>=@<f>`).
  */
-const BODY_FILE_FLAG = /^(--body-file|--notes-file|--input|--field)(=|$)/;
+const BODY_FILE_FLAGS = ["--body-file", "--notes-file", "--input", "--field"];
+const BODY_FILE_FLAG = new RegExp(`^(${BODY_FILE_FLAGS.join("|")})(=|$)`);
+/**
+ * `gh`'s long flags that take a value, in the commands the hook reads and
+ * those a call often runs beside them, so the word after one is its value.
+ */
+const VALUE_FLAGS = new Set([
+  ...BODY_FILE_FLAGS.map((f) => f.slice(2)),
+  ...["repo", "hostname", "title", "body", "notes", "notes-start-tag"],
+  ...["raw-field", "method", "header", "jq", "template", "cache", "preview"],
+  ...["assignee", "label", "milestone", "project", "recover", "base", "head"],
+  ...["reviewer", "add-assignee", "remove-assignee", "add-label"],
+  ...["remove-label", "add-project", "remove-project", "add-reviewer"],
+  ...["remove-reviewer", "comment", "reason", "duplicate-of", "subject"],
+  ...["author-email", "match-head-commit", "color", "description", "name"],
+  ...["target", "discussion-category", "homepage", "default-branch"],
+  ...["add-topic", "remove-topic", "visibility", "json", "search", "state"],
+  ...["limit", "author", "app", "mention", "sort", "order", "branch"],
+]);
+/** The commands the hook reads whose number is optional, or that take none. */
+const OPTIONAL_NUMBER = new Set([
+  "pr comment",
+  "pr edit",
+  "pr review",
+  "pr merge",
+  "repo edit",
+]);
+const NO_NUMBER = new Set(["issue create", "pr create"]);
+/** Words that start a command without being its name (`if $C sub`). */
+const BEFORE_NAME = new Set(
+  "! { if then else elif do while until time command builtin".split(" "),
+);
 const STDIN = new Set(["-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
 const MAX_NESTING = 20;
 
@@ -288,6 +322,7 @@ class Lexer {
     let value = "";
     let quoted = false;
     let expands = false;
+    let lead: string | undefined;
     let splits = false;
     let array = false;
     while (this.i < s.length) {
@@ -297,6 +332,7 @@ class Lexer {
         const at = this.i;
         this.i += 2;
         this.list(true);
+        lead ??= value;
         value += s.slice(at, this.i);
         expands = true;
       } else if (" \t\n;&|()<>".includes(c)) {
@@ -318,6 +354,7 @@ class Lexer {
         // `$"…"` is a translated string: the text in it, as `"…"` is.
         this.i += c === "$" ? 2 : 1;
         const r = this.quotedText(true);
+        if (r.lead !== undefined) lead ??= value + r.lead;
         value += r.text;
         expands ||= r.expands;
         array ||= r.array;
@@ -325,6 +362,7 @@ class Lexer {
       } else {
         const r = c === "$" || c === "`" ? this.expansion() : undefined;
         if (r) {
+          lead ??= value;
           value += r.text;
           expands = splits = true;
           array ||= r.array;
@@ -347,6 +385,7 @@ class Lexer {
       seq,
       quoted,
       expands,
+      lead,
       splits,
       array,
     };
@@ -361,6 +400,7 @@ class Lexer {
     const { s } = this;
     let text = "";
     let expands = false;
+    let lead: string | undefined;
     let array = false;
     while (this.i < s.length) {
       const c = s.charAt(this.i);
@@ -376,6 +416,7 @@ class Lexer {
       }
       const r = c === "$" || c === "`" ? this.expansion() : undefined;
       if (r) {
+        lead ??= text;
         text += r.text;
         expands = true;
         array ||= r.array;
@@ -385,7 +426,7 @@ class Lexer {
       }
     }
     this.i = Math.min(this.i, s.length);
-    return { text, expands, array };
+    return { text, expands, lead, array };
   }
 
   /** Reads a `$…` or backtick expansion, or returns undefined for a plain `$`. */
@@ -591,8 +632,17 @@ function bodyFiles(
     .flatMap((c) => c.words)
     .filter((w) => ["cd", "pushd", "popd"].includes(w.value))
     .map((w) => w.seq);
+  const expandedNames = cmds
+    .map(commandName)
+    .filter((w): w is Word => w?.expands === true);
   const paths: string[] = [];
   for (const cmd of cmds) {
+    const unknownFlag = expandedFlag(cmd);
+    if (unknownFlag) {
+      return {
+        refusal: `couldn't tell which flag ${unknownFlag.raw} is, since the hook doesn't expand shell variables or $(…), ${UNCHECKED} write the flag out in full.`,
+      };
+    }
     for (const [k, w] of cmd.words.entries()) {
       // Brace expansion can make a flag of a word that isn't one.
       if (
@@ -654,6 +704,13 @@ function bodyFiles(
             refusal: `couldn't tell which file ${raw} names, since the command runs cd or pushd before gh, ${UNCHECKED} name the file by its absolute path.`,
           };
         }
+        // A command's name the shell expands could be `cd` (#157).
+        const unknownCd = expandedNames.find((x) => x.seq < w.seq);
+        if (unknownCd) {
+          return {
+            refusal: `couldn't tell whether ${unknownCd.raw} runs cd before gh, since the hook doesn't expand shell variables or $(…), ${UNCHECKED} name the file by its absolute path.`,
+          };
+        }
         path = `${cwd || "."}/${f}`;
       }
       if (!readable(path)) {
@@ -668,9 +725,90 @@ function bodyFiles(
   return { paths };
 }
 
+/**
+ * The word naming the command `cmd` runs: its first after any assignments
+ * and words such as `if` or `command`, and their flags.
+ */
+function commandName(cmd: Command): Word | undefined {
+  let k = 0;
+  while (k < cmd.words.length) {
+    const w = cmd.words[k];
+    if (!w) break;
+    const skip =
+      ASSIGNMENT.test(w.raw) ||
+      BEFORE_NAME.has(w.value) ||
+      (k > 0 && w.value.startsWith("-"));
+    if (!skip) return w;
+    k++;
+  }
+  return undefined;
+}
+
+/**
+ * The first word of a `gh` command the shell could expand to a flag (#157):
+ * one wholly an expansion, or whose text before it could start a body-file
+ * flag (`--body-$X`, `-$X`). A flag's value, and the first positional word
+ * after the subcommand (an issue or PR number, a tag, a label, an endpoint),
+ * are exempt, since gh reads neither as a flag. Where the number is optional,
+ * gh reads a flag in its place, so the word is exempt only before a body-file
+ * flag written out, whose value gh keeps as the last; where there's no
+ * number, never. In `gh pr review`, `-a`, `-r` and `--comment` take no value.
+ */
+function expandedFlag(cmd: Command): Word | undefined {
+  const g = cmd.words.findIndex(isGh);
+  if (g < 0) return undefined;
+  const subcommand: string[] = [];
+  let valueNext = false;
+  const review = () => subcommand.slice(0, 2).join(" ") === "pr review";
+  const takesValue = (letter: string) =>
+    (VALUE_LETTERS.has(letter) || letter === "F") &&
+    !(review() && "ar".includes(letter));
+  const bodyFlagAfter = (k: number) =>
+    cmd.words.some((_, j) => j > k && bodyFlag(cmd, j) !== undefined);
+  for (let k = g + 1; k < cmd.words.length; k++) {
+    const w = cmd.words[k];
+    if (!w) break;
+    if (valueNext) {
+      valueNext = false;
+      continue;
+    }
+    const v = w.value;
+    const lead = w.lead;
+    if (lead !== undefined) {
+      const couldStart = lead.startsWith("--")
+        ? BODY_FILE_FLAGS.some((f) => f.startsWith(lead))
+        : lead === "" ||
+          (lead.startsWith("-") && ![...lead.slice(1)].some(takesValue));
+      const subcommandLength = subcommand[0] === "api" ? 1 : 2;
+      const name = subcommand.join(" ");
+      const number =
+        lead === "" &&
+        subcommand.length === subcommandLength &&
+        !NO_NUMBER.has(name) &&
+        (!OPTIONAL_NUMBER.has(name) || bodyFlagAfter(k));
+      if (couldStart && !number) return w;
+    }
+    if (v.startsWith("--")) {
+      const name = v.slice(2);
+      valueNext = VALUE_FLAGS.has(name) && !(review() && name === "comment");
+    } else if (/^-[^-]/.test(v)) {
+      const j = [...v.slice(1)].findIndex(takesValue);
+      valueNext = j === v.length - 2;
+    } else {
+      subcommand.push(v);
+    }
+  }
+  return undefined;
+}
+
+/** Whether a word is `gh`, run by name or by path. */
+function isGh(w: Word): boolean {
+  return /(^|\/)gh$/.test(w.value);
+}
+
 /** Whether a word of `cmd` is `gh`, run by name or by path. */
 function runsGh(cmd: Command): boolean {
-  return cmd.words.some((x) => /(^|\/)gh$/.test(x.value));
+  return cmd.words.some(isGh);
 }
 
 /** Each word `{a,b}` groups in `v` make, as the shell expands them. */
