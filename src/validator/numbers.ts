@@ -30,16 +30,6 @@ export const WORDS: Record<string, number> = {
   eighty: 80,
   ninety: 90,
 };
-/** The number words whose values pass a test, as a regex alternation. */
-const wordsWhere = (test: (n: number) => boolean) =>
-  Object.keys(WORDS)
-    .filter((w) => test(WORDS[w] as number))
-    .join("|");
-const TENS = wordsWhere((n) => n >= 20);
-const UNITS = wordsWhere((n) => n >= 1 && n <= 9);
-/** A tens word joined to a unit word by a hyphen or a space: "twenty-four". */
-const COMPOUND = `(?:${TENS})[- ](?:${UNITS})`;
-const WHOLE_COMPOUND = new RegExp(`^${COMPOUND}$`);
 export const ORDS: Record<string, number> = {
   first: 1,
   second: 2,
@@ -53,32 +43,77 @@ export const ORDS: Record<string, number> = {
   tenth: 10,
   eleventh: 11,
   twelfth: 12,
+  thirteenth: 13,
+  fourteenth: 14,
+  fifteenth: 15,
+  sixteenth: 16,
+  seventeenth: 17,
+  eighteenth: 18,
+  nineteenth: 19,
+  twentieth: 20,
+  thirtieth: 30,
+  fortieth: 40,
+  fiftieth: 50,
+  sixtieth: 60,
+  seventieth: 70,
+  eightieth: 80,
+  ninetieth: 90,
 };
+
+/** The words in a table whose values pass a test, as a regex alternation. */
+const wordsWhere = (
+  table: Record<string, number>,
+  test: (n: number) => boolean,
+) =>
+  Object.keys(table)
+    .filter((w) => test(table[w] as number))
+    .join("|");
+const isTens = (n: number) => n >= 20 && n % 10 === 0;
+const isUnit = (n: number) => n >= 1 && n <= 9;
+const TENS = wordsWhere(WORDS, isTens);
+
 /**
- * The number words as a regex group, a compound first and each word before its
- * own start ("fourteen" before "four"), so the longest is read. A word that
- * carries on a bigger number ("one hundred twenty", "a hundred and four", the
- * "five" of "fifty-five") isn't one: a hundred and above stay unread.
+ * A table's words as a regex group: a tens word joined to a unit word by a
+ * hyphen or a space ("twenty-four", "twenty first") first, then each word
+ * before its own start ("fourteen" before "four"), so the longest is read. A
+ * word that carries on a bigger number ("one hundred twenty", "a hundred and
+ * four", the "five" of "fifty-five") isn't one: a hundred and above stay unread.
  */
-export const NUMW = `(?<!\\b(?:hundred(?: and)?|${TENS})[- ])(?:${[
-  COMPOUND,
-  ...Object.keys(WORDS).sort((a, b) => b.length - a.length),
-].join("|")})`;
-export const ORDW = Object.keys(ORDS).join("|");
+function wordGroup(table: Record<string, number>): string {
+  const words = Object.keys(table).sort((a, b) => b.length - a.length);
+  const compound = `(?:${TENS})[- ](?:${wordsWhere(table, isUnit)})`;
+  return `(?<!\\b(?:hundred(?: and)?|${TENS})[- ])(?:${compound}|${words.join("|")})`;
+}
+export const NUMW = wordGroup(WORDS);
+export const ORDW = wordGroup(ORDS);
+/** What a number can carry after it: "two and a half", "twenty-ish". */
+export const NUM_SUFFIX = "(?: and a half|-ish)?";
 
 export interface Num {
   n: number;
   /** Decimal places written, for rounding. */
   dp: number;
+  /** Said as roughly this ("twenty-ish"), so checked as "about twenty" is. */
+  approx?: true;
 }
 
 export function parseNum(token: string): Num | null {
   const tok = token.toLowerCase().replace(/,/g, "");
+  if (tok.endsWith("-ish")) {
+    const num = parseNum(tok.slice(0, -"-ish".length));
+    return num && { ...num, approx: true };
+  }
+  if (tok.endsWith(" and a half")) {
+    const num = parseNum(tok.slice(0, -" and a half".length));
+    return num && { n: num.n + 0.5, dp: Math.max(num.dp, 1) };
+  }
   if (tok in WORDS) return { n: WORDS[tok] as number, dp: 0 };
   if (tok in ORDS) return { n: ORDS[tok] as number, dp: 0 };
-  if (WHOLE_COMPOUND.test(tok)) {
-    const [tens, unit] = tok.split(/[- ]/) as [string, string];
-    return { n: (WORDS[tens] as number) + (WORDS[unit] as number), dp: 0 };
+  const [tens, unit, ...rest] = tok.split(/[- ]/);
+  const t = WORDS[tens as string];
+  const u = WORDS[unit as string] ?? ORDS[unit as string];
+  if (!rest.length && t && isTens(t) && u && isUnit(u)) {
+    return { n: t + u, dp: 0 };
   }
   const m = tok.match(/^(\d+)(?:\.(\d+))?(?:st|nd|rd|th)?$/);
   if (!m) return null;
@@ -89,7 +124,7 @@ export function parseNum(token: string): Num | null {
 }
 
 export const NUM_TOKEN = new RegExp(
-  `(?<![\\w.])(\\d[\\d,]*(?:\\.\\d+)?(?:st|nd|rd|th)?|${NUMW}|${ORDW})\\b`,
+  `(?<![\\w.])((?:\\d[\\d,]*(?:\\.\\d+)?(?:st|nd|rd|th)?|${ORDW}|${NUMW})${NUM_SUFFIX})\\b`,
   "i",
 );
 
@@ -115,7 +150,8 @@ export function hedgeBefore(text: string): Hedge {
 }
 
 /** Does a written number agree with a fact, allowing for rounding and hedges? */
-export function numMatch(claim: Num, hedge: Hedge, fact: number): boolean {
+export function numMatch(claim: Num, hedgeWords: Hedge, fact: number): boolean {
+  const hedge = hedgeWords ?? (claim.approx ? "approx" : null);
   if (hedge === "over") return fact > claim.n;
   if (hedge === "under") return fact < claim.n;
   if (hedge === "approx") {

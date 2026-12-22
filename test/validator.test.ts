@@ -15,7 +15,7 @@ import {
 } from "../src/revision-prompt.ts";
 import { TRIGGER_KINDS } from "../src/stakes.ts";
 import { TRIGGER_WORDS } from "../src/validator/extract.ts";
-import { parseNum } from "../src/validator/numbers.ts";
+import { firstNum, parseNum } from "../src/validator/numbers.ts";
 import {
   CLAIM_HEAVY,
   PLAIN_PROSE,
@@ -2144,6 +2144,84 @@ describe("a number word past fourteen", () => {
     expect(judged(1, `Won ${text}.`)).toEqual([
       [claim, status, "w8.margin is 55"],
     ]);
+  });
+});
+
+describe("a half or an -ish after a number", () => {
+  test.each([
+    ["twenty-four and a half", { n: 24.5, dp: 1 }],
+    ["54 and a half", { n: 54.5, dp: 1 }],
+    ["twenty-ish", { n: 20, dp: 0, approx: true }],
+    ["55-ish", { n: 55, dp: 0, approx: true }],
+  ])("%s reads as %o", (word, num) => {
+    expect(parseNum(word)).toEqual(num);
+  });
+
+  test.each([
+    [
+      "Gus Bus won by fifty-four and a half points.",
+      "fifty-four and a half points",
+      "wrong",
+    ],
+    ["Gus Bus won by 54 and a half points.", "54 and a half", "wrong"],
+    [
+      "Bench Mob won by three and a half points.",
+      "three and a half points",
+      "wrong",
+    ],
+    ["Gus Bus won by 54-ish points.", "54-ish", "verified"],
+    [
+      "Gus Bus won by fifty-four-ish points.",
+      "fifty-four-ish points",
+      "verified",
+    ],
+    ["Gus Bus won by 50-ish points.", "50-ish", "wrong"],
+  ])("intro: %s is read with it", (text, claim, status) => {
+    const team = text.startsWith("Gus") ? GUS_MARGIN : MOB_MARGIN;
+    expect(week8Claims(null, text)).toEqual([[claim, status, team]]);
+  });
+
+  test.each([
+    [3, "[three and a half]", "wrong", "w8.margin is 2.71"],
+    [1, "[fifty-four-ish]", "verified", "w8.margin is 55"],
+    [1, "[fifty-five and a half]", "wrong", "w8.margin is 55"],
+  ])("tagged, in section %s: by %s is %s", (team, span, status, reason) => {
+    expect(week8Claims(team, `Won by ${span}{ev=w8.margin}.`)).toEqual([
+      [span.slice(1, -1), status, reason],
+    ]);
+  });
+});
+
+describe("an ordinal past twelfth", () => {
+  test.each([
+    ["thirteenth", 13],
+    ["twentieth", 20],
+    ["twenty-first", 21],
+    ["twenty first", 21],
+    ["Ninety-Ninth", 99],
+  ])("%s reads as %s", (word, n) => {
+    expect(parseNum(word)).toEqual({ n, dp: 0 });
+  });
+
+  test("a place reads the compound whole", () => {
+    expect(week8Claims(null, "Bench Mob sit twenty-first in points.")).toEqual([
+      ["twenty-first", "wrong", "sleeper:3/pf_rank is 1"],
+    ]);
+  });
+
+  test("a streak reads the compound whole", () => {
+    expect(
+      week8Claims(null, "Bench Mob won their twenty-first straight."),
+    ).toEqual([
+      ["won their twenty-first straight", "wrong", "sleeper:3/streak is W7"],
+    ]);
+  });
+
+  test("tagged, a compound isn't read as its tens word", () => {
+    expect(
+      week8Claims(3, "They are [twentieth]{ev=pf_rank} in points."),
+    ).toEqual([["twentieth", "wrong", "pf_rank is 1"]]);
+    expect(firstNum("[twenty-first]")?.num).toEqual({ n: 21, dp: 0 });
   });
 });
 

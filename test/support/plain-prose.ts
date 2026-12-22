@@ -86,6 +86,10 @@ export const PLAIN_PROSE = [
   "Twenty-four hours later, fifty-two people were still arguing about it.",
   "The twenty-one-year-old rookie took thirty seconds to make a forty yard catch.",
   "Ninety nine times out of a hundred, that pass is picked off by a twenty-point favourite's safety.",
+  // an ordinal past twelfth, a half or an -ish, with no claim (#217)
+  "They racked up twenty first downs in a twenty-first-century offense.",
+  "In the 2020-ish season Bench Mob won the title, and they scored 2019-ish points.",
+  "Their thirteenth man and a forty-ish crowd watched two and a half quarters of punts.",
   // a streak's verbs with no count after them (#216)
   "They lost the toss, won the crowd, got beaten deep, and dropped a pass straight into the end zone.",
   "They nearly lost the plot, almost won the crowd back, and lost their first fan straight away.",
@@ -396,6 +400,16 @@ export const TRUE_UNTAGGED: [number | null, string, (string | null)[]][] = [
     null,
     "Gus Bus won a fifty five point win, and sit at 4-4 (Bench Mob are 7-1).",
     ["sleeper:1/w8.margin", "sleeper:1/record", "sleeper:3/record"],
+  ],
+  [
+    null,
+    "Gus Bus won by fifty-five-ish points, and Bench Mob won by about 2 and a half.",
+    ["sleeper:1/w8.margin", "sleeper:3/w8.margin"],
+  ],
+  [
+    6,
+    "Gus Bus beat Pete by 54-ish.",
+    ["sleeper:1/w8.result", "sleeper:1/w8.margin"],
   ],
 ];
 

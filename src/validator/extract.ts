@@ -5,6 +5,7 @@ import {
   HEDGE,
   type Hedge,
   hedgeBefore,
+  NUM_SUFFIX,
   NUMW,
   type Num,
   ORDW,
@@ -729,14 +730,14 @@ export function extract(ctx: Ctx, s: string): Found[] {
   );
   for (const m of s.matchAll(
     new RegExp(
-      `(?<![\\w.#])(\\d[\\d,]*(?:\\.\\d+)?)(?![\\w.]*\\d)(?!\\s*(?:st|nd|rd|th)\\b)|\\b(${NUMW}) (wins|losses|points)\\b|(?<![\\w-])(${NUMW})(?=${POINTS_COMPOUND.source})`,
+      `(?<![\\w.#])(\\d[\\d,]*(?:\\.\\d+)?(?![\\w.]*\\d)(?!\\s*(?:st|nd|rd|th)\\b)${NUM_SUFFIX})|\\b(${NUMW}${NUM_SUFFIX}) (wins|losses|points)\\b|(?<![\\w-])(${NUMW})(?=${POINTS_COMPOUND.source})`,
       "gi",
     ),
   )) {
     const before = low.slice(Math.max(0, m.index - 30), m.index);
     if (/\b(week|wk|w)\s*$/.test(before)) continue;
     const token = (m[1] ?? m[2] ?? m[4]) as string;
-    if (m[1] && /^(19|20)\d\d$/.test(token)) continue;
+    if (m[1] && /^(19|20)\d\d(?:-ish)?$/.test(token)) continue;
     const num = parseNum(token) as Num;
     const tailStart = m.index + m[0].length;
     const week = weekAt(m.index, tailStart);
