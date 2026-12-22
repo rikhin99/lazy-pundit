@@ -1,9 +1,9 @@
 /**
  * The body files a Bash command hands `gh`, for `.claude/hooks/denylist-gh.sh`:
- * each `--body-file <f>`, `-F <f>` and `gh api`'s `--input <f>` or
- * `-F <key>=@<f>`, read the way the shell reads the command (#155), so a flag
- * named only in quoted text or a heredoc's body isn't one, and a flag written
- * in quotes or after a tab is.
+ * each `--body-file <f>`, `--notes-file <f>`, `-F <f>` and `gh api`'s
+ * `--input <f>` or `-F <key>=@<f>`, read the way the shell reads the command
+ * (#155), so a flag named only in quoted text or a heredoc's body isn't one,
+ * and a flag written in quotes or after a tab is.
  *
  *   node scripts/gh-body-files.ts < hook-input.json
  *
@@ -80,7 +80,8 @@ interface PendingHeredoc {
 /** A body-file flag's value, as written (`raw`, flag included) and as read. */
 interface BodyFlag {
   raw: string;
-  value: string;
+  /** Undefined when the flag ends the command, as when xargs adds its file. */
+  value: string | undefined;
   /** `gh api`'s `-F`/`--field`, where `<key>=<value>` is a field, not a file. */
   field: boolean;
   /** The value's own word, when it isn't joined to the flag. */
@@ -124,6 +125,11 @@ const REDIRECT =
   /(\d+|\{[A-Za-z_][A-Za-z0-9_]*\})?(<<-|<<<|<<|<>|<&|<|>>|>&|>\||>|&>>|&>)/y;
 /** `gh`'s one-letter flags that take a value, so a letter after one is it. */
 const VALUE_LETTERS = new Set("abfHlmpqRrtTX".split(""));
+/**
+ * A long flag that may name a body file, with its value next or after `=`
+ * (`gh api`'s `--field` names one only as `<key>=@<f>`).
+ */
+const BODY_FILE_FLAG = /^(--body-file|--notes-file|--input|--field)(=|$)/;
 const STDIN = new Set(["-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
 const MAX_NESTING = 20;
 
@@ -591,8 +597,8 @@ function bodyFiles(
       // Brace expansion can make a flag of a word that isn't one.
       if (
         /\{[^{}]*,[^{}]*\}/.test(w.raw) &&
-        braceAlternatives(w.value).some((alt) =>
-          /^(--body-file|--input|--field)(=|$)|^-[^-]*F/.test(alt),
+        braceAlternatives(w.value).some(
+          (alt) => BODY_FILE_FLAG.test(alt) || /^-[^-]*F/.test(alt),
         )
       ) {
         return {
@@ -603,6 +609,12 @@ function bodyFiles(
       if (!flag) continue;
       const { raw, separate } = flag;
       let f = flag.value;
+      if (f === undefined) {
+        if (!runsGh(cmd)) continue;
+        return {
+          refusal: `couldn't tell which file ${raw} names, since nothing follows it and a command such as xargs may add one, ${UNCHECKED} name the file in the command by its absolute path.`,
+        };
+      }
       if (flag.field) {
         // A field's key can nest (labels[], x.y), so it's anything before `=`
         // that holds no `/` or `@`.
@@ -656,6 +668,11 @@ function bodyFiles(
   return { paths };
 }
 
+/** Whether a word of `cmd` is `gh`, run by name or by path. */
+function runsGh(cmd: Command): boolean {
+  return cmd.words.some((x) => /(^|\/)gh$/.test(x.value));
+}
+
 /** Each word `{a,b}` groups in `v` make, as the shell expands them. */
 function braceAlternatives(v: string): string[] {
   const m = /\{([^{}]*,[^{}]*)\}/.exec(v);
@@ -669,17 +686,17 @@ function braceAlternatives(v: string): string[] {
 }
 
 /**
- * The body file a word names when it's `--body-file`, `--input`, `-F` or
- * `--field` (with its value next, after `=`, or after the letter), as written
- * and as read. Only `gh api`'s `-F` takes a field; `gh issue`'s is
- * `--body-file`.
+ * The body file a word names when it's `--body-file`, `--notes-file`,
+ * `--input`, `-F` or `--field` (with its value next, after `=`, or after the
+ * letter), as written and as read. Only `gh api`'s `-F` takes a field;
+ * `gh issue`'s is `--body-file`, and `gh release`'s `--notes-file`.
  */
 function bodyFlag(cmd: Command, k: number): BodyFlag | undefined {
   const w = cmd.words[k];
   if (!w) return undefined;
   const v = w.value;
   const api = cmd.words.some((x) => x.value === "api");
-  const long = /^(--body-file|--input|--field)(=|$)/.exec(v);
+  const long = BODY_FILE_FLAG.exec(v);
   let field = false;
   let rest: string | undefined;
   if (long) {
@@ -700,7 +717,8 @@ function bodyFlag(cmd: Command, k: number): BodyFlag | undefined {
   if (rest !== "")
     return { raw: w.raw, value: rest, field, separate: undefined };
   const next = cmd.words[k + 1];
-  if (!next) return undefined;
+  if (!next)
+    return { raw: w.raw, value: undefined, field, separate: undefined };
   return {
     raw: cmd.src.slice(w.start, next.end),
     value: next.value,

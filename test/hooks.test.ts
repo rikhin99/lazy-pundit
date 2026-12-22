@@ -909,6 +909,7 @@ describe("the repo's hooks", () => {
   const STDIN = `since only a heredoc's text is part of the command, ${CHECKED_NOT} write the body to a file and name it by its absolute path, or send it as a heredoc.`;
   const TILDE = `since the shell leaves a quoted ~, or one after = or @, as it is and gh then reads a folder named ~, ${CHECKED_NOT} name the file by its absolute path.`;
   const CD = `since the command runs cd or pushd before gh, ${CHECKED_NOT} name the file by its absolute path.`;
+  const TRAILING = `since nothing follows it and a command such as xargs may add one, ${CHECKED_NOT} name the file in the command by its absolute path.`;
   test.each([
     [
       "command cat c.md | gh issue comment 1 --body-file -",
@@ -954,6 +955,28 @@ describe("the repo's hooks", () => {
       "gh api repos/o/r/issues/1/comments --input missing.md",
       `couldn't read the body file missing.md at ${CALL_DIR}/missing.md, ${CHECKED_NOT} write the file there first, or name it by its absolute path.`,
     ],
+    [
+      "gh release create v1 --notes-file - < clean.md",
+      `couldn't read the body --notes-file - takes from stdin, ${STDIN}`,
+    ],
+    [
+      "gh release create v1 --notes-file '~/clean.md'",
+      `couldn't tell which file --notes-file '~/clean.md' names, ${TILDE}`,
+    ],
+    [
+      "cd sub && gh release create v1 --notes-file clean.md",
+      `couldn't tell which file --notes-file clean.md names, ${CD}`,
+    ],
+    [
+      "gh release create v1 --notes-file missing.md",
+      `couldn't read the body file missing.md at ${CALL_DIR}/missing.md, ${CHECKED_NOT} write the file there first, or name it by its absolute path.`,
+    ],
+    ...["--body-file", "-F", "--notes-file", "--input", "--field"].map(
+      (flag): [string, string] => [
+        `echo c.md | xargs gh api repos/o/r/issues ${flag}`,
+        `couldn't tell which file ${flag} names, ${TRAILING}`,
+      ],
+    ),
   ])("denylist-gh.sh refuses %s, saying why", (command, message) => {
     const run = fromCall(command);
     expect(run.status).toBe(2);
@@ -1153,6 +1176,7 @@ describe("the repo's hooks", () => {
     "gh issue comment 1 --body-file `pwd`/clean.md",
     "gh api graphql -F body=@$HOME/clean.md",
     "gh issue comment 1 --body-file <(command cat clean.md)",
+    'gh release create v1 --notes-file "$X/n.md"',
   ])(
     "denylist-gh.sh refuses %s, saying it doesn't expand variables",
     (command) => {
@@ -1189,6 +1213,94 @@ describe("the repo's hooks", () => {
     expect(run.status).toBe(2);
     expect(run.stderr).toContain("check that node runs");
   });
+
+  // Until #156 the hook read a `gh api` call only when its text held a body
+  // word, and never read `gh label`, `gh release` or `gh repo edit`, so a
+  // title, a label's name or a release's notes went out unread.
+  test.each([
+    "gh api repos/o/r/issues -f title='Zorblax week'",
+    "gh api repos/o/r/issues/1 -X PATCH -f title='Zorblax week'",
+    "gh api repos/o/r/issues -F title='Zorblax week'",
+    "gh api repos/o/r/issues --raw-field title='Zorblax week'",
+    "gh api repos/o/r/labels -f name=Zorblax",
+    "gh api search/issues -f q=Zorblax",
+    "gh label create Zorblax",
+    "gh label edit bug --name Zorblax",
+    "gh label edit bug --description Zorblax",
+    "gh release create v1 --notes Zorblax",
+    "gh release edit v1 --notes Zorblax",
+    "gh release create v1 --notes-file c.md",
+    "gh release create v1 -F c.md",
+    "gh repo edit --description Zorblax",
+  ])("denylist-gh.sh refuses %s", (command) => {
+    expect(fromCall(command).status).toBe(2);
+  });
+  test.each([
+    ["gh  label  create Zorblax", 2],
+    ["gh\tlabel create Zorblax", 2],
+    [`g""h la'bel' create Zorblax`, 2],
+    ["bash -c 'gh label create Zorblax'", 2],
+    ["gh repo edit --homepage Zorblax", 2],
+    [`gh api graphql -f query='query { search(query: "Zorblax") }'`, 2],
+    ["gh release edit v1 --notes-file c.md", 2],
+    ["gh release create v1 --notes-file=c.md", 2],
+    ["gh release create v1 '--notes-file' c.md", 2],
+    ["gh release create v1 {--notes-file,} c.md", 2],
+    ["gh release create v1 -Fc.md", 2],
+    ["gh release create v1 --notes-file ~/c.md", 2],
+    ["gh release create v1 --notes-file - <<'EOF'\nZorblax won\nEOF", 2],
+    ["command cat clean.md | gh release create v1 --notes-file -", 2],
+    ["gh release create v1 --notes-file - < clean.md", 2],
+    ["gh release create v1 --notes-file '~/clean.md'", 2],
+    ["cd sub && gh release create v1 --notes-file clean.md", 2],
+    ["gh release create v1 --notes-file missing.md", 2],
+    ...runnerRows("gh release create v1 --notes-file", "c.md"),
+    // A flag that ends the command takes its file from xargs or parallel.
+    ["echo c.md | xargs gh issue comment 1 --body-file", 2],
+    ["echo c.md | xargs gh issue create -F", 2],
+    ["echo clean.md | xargs gh release create v1 --notes-file", 2],
+    ["echo c.md | parallel gh issue comment 1 --body-file", 2],
+    ["gh api repos/o/r/issues/1 --jq .title | grep -F", 0],
+    // gh's repo flag can come before the command.
+    ["gh -R o/r label create Zorblax", 2],
+    ["gh --repo o/r release create v1 --notes-file c.md", 2],
+    ["gh --repo=o/r issue create --title Zorblax", 2],
+    ["gh -R o/r api repos/o/r/issues -f title=Zorblax", 2],
+    ["gh -R o/r issue list --search Zorblax", 0],
+    // Clean, and read only since #156.
+    ["gh release create v1 --title 0.1.3 --notes-file clean.md", 0],
+    ["gh release create v1 --notes-file=clean.md", 0],
+    ["gh release create v1 --notes-file ~/clean.md", 0],
+    [
+      "gh release create v1 --notes-file - <<'EOF'\nWeek 8 went to form.\nEOF",
+      0,
+    ],
+    [
+      "gh api --method POST repos/o/r/issues/1/sub_issues -F sub_issue_id=123",
+      0,
+    ],
+    ["gh api repos/o/r/issues/1 --jq .id", 0],
+    [
+      "gh api -H 'Cache-Control: no-cache' repos/o/r/issues/1 --jq .issue_dependencies_summary.blocked_by",
+      0,
+    ],
+    ["gh label create bug --color ff0000", 0],
+    // Text the shell doesn't run, and commands the hook doesn't read.
+    ["echo 'gh release create v1 --notes-file nothere.md'", 0],
+    ["echo 'xargs gh issue comment 1 --body-file'", 0],
+    [
+      "cat > s.sh <<'EOF'\ngh release create v1 --notes-file nothere.md\nxargs gh label create --notes-file\nEOF",
+      0,
+    ],
+    ['git commit -m "denylist-gh.sh reads gh label create"', 0],
+    ["gh label list --search Zorblax", 0],
+    ["gh release view v1", 0],
+  ])(
+    "denylist-gh.sh on a label, release or api call, %s exits %i",
+    (command, status) => {
+      expect(fromCall(command).status).toBe(status);
+    },
+  );
 
   // In #92 a 138-line test append went through `cat >> test/… <<'EOF'`,
   // carrying a garbled line.

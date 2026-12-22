@@ -1,23 +1,27 @@
 #!/bin/sh
-# PreToolUse hook on Bash: an issue, PR or comment sent with `gh` never holds
-# a real name from fixtures/denylist.txt, since an edited-out name stays in the
-# text's edit history on the public repo (docs/agents/issue-tracker.md,
-# "Personal data stays off GitHub"). Commits are checked by .husky's hooks.
+# PreToolUse hook on Bash: an issue, PR, comment, label, release or repo
+# description sent with `gh`, and any `gh api` call, never holds a real name
+# from fixtures/denylist.txt, since an edited-out name stays in the text's edit
+# history on the public repo (docs/agents/issue-tracker.md, "Personal data
+# stays off GitHub"). Commits are checked by .husky's hooks.
 input=$(cat)
 cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // ""')
 
 # Quotes and backslashes are dropped first, since `g""h iss'ue'` still runs
-# `gh issue` (#155).
-printf '%s' "$cmd" | tr -d "\"'\\\\" | grep -Eq 'gh[[:space:]]+(issue|pr)[[:space:]]+(create|comment|edit|close|review|merge)\b|gh[[:space:]]+api\b.*(body|mutation|--input|--field|=@)' || exit 0
+# `gh issue` (#155). Every `gh api` call is read, even one that only reads,
+# since a search query or a title is text as a body is, and gh's flags (`-R
+# o/r`) may come before the command (#156).
+printf '%s' "$cmd" | tr -d "\"'\\\\" | grep -Eq 'gh([[:space:]]+-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+((issue|pr)[[:space:]]+(create|comment|edit|close|review|merge)|(label|release)[[:space:]]+(create|edit)|repo[[:space:]]+edit|api)\b' || exit 0
 
 refuse() {
   printf 'denylist-gh.sh %s\n' "$1" >&2
   exit 2
 }
 
-# Each body file the command names (--body-file, -F, gh api's --input or
-# -F <key>=@<f>), read as the shell reads the command, from the Bash call's
-# folder (#147). Where it can't tell which text gh reads, it refuses (#153).
+# Each body file the command names (--body-file, gh release's --notes-file,
+# -F, gh api's --input or -F <key>=@<f>), read as the shell reads the
+# command, from the Bash call's folder (#147). Where it can't tell which text
+# gh reads, it refuses (#153).
 failed="couldn't read the command's body files, so its text wasn't checked for real names: check that node runs scripts/gh-body-files.ts."
 if ! resolved=$(printf '%s' "$input" | node "$CLAUDE_PROJECT_DIR/scripts/gh-body-files.ts"); then
   refuse "${resolved:-$failed}"
