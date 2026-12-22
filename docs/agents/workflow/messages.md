@@ -9,3 +9,5 @@ Name a test for each state that reaches it (an entry changed or removed, a first
 A numeric environment variable or option gets a test at each bound: zero, text, empty, and a value past what the API it feeds accepts. In #154 `LAZY_PUNDIT_MUTATE_LIMIT` reached review taking `Infinity` and 3000000, which `setTimeout` (at most 2^31 − 1 ms) fires at once; the spec review caught it, a round of about 10k.
 
 A message about a file the pundit edits names lines in that file as written. When the message comes from a parse of a text derived from it, map its line numbers back, as `inCurrentFile` in `rerun.ts` does for `setup lore`: in #139 the refusal first named lines in a merged `lore.md` that was never written, and only the standards review caught it.
+
+A choice offered at step 1 sends each state to a message whose fix holds there: an option that lets a known state reach a misfit message ("refused with the flag message") is a follow-up deferred, not a saving. In #157 two such states reached "write the flag out in full", the sweep listed both, and their own messages cost a follow-up of about 40k with its spec review.
