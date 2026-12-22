@@ -250,9 +250,7 @@ function ordinalCueAt(
  * What follows a number, after a hyphen or a space, to make it a week's margin
  * ("a ten-point win", "a 10 point win", "a ten-pointer"). One naming the
  * matchup is left out, since it often means one player's score, and so is one
- * joined on by another hyphen ("win-win"). A number word after a tens word
- * ("twenty-four", "twenty four") isn't read: the words stop at fourteen, so its
- * last part would be read alone.
+ * joined on by another hyphen ("win-win").
  */
 const POINTS_COMPOUND =
   /[- ]point(?:er|\s+(?:margin|win|victory|blowout|loss|defeat))(?![\w-])/;
@@ -731,7 +729,7 @@ export function extract(ctx: Ctx, s: string): Found[] {
   );
   for (const m of s.matchAll(
     new RegExp(
-      `(?<![\\w.#])(\\d[\\d,]*(?:\\.\\d+)?)(?![\\w.]*\\d)(?!\\s*(?:st|nd|rd|th)\\b)|\\b(${NUMW}) (wins|losses|points)\\b|(?<![\\w-])(?<!\\b(?:twen|thir|for|fif|six|seven|eigh|nine)ty\\s)(${NUMW})(?=${POINTS_COMPOUND.source})`,
+      `(?<![\\w.#])(\\d[\\d,]*(?:\\.\\d+)?)(?![\\w.]*\\d)(?!\\s*(?:st|nd|rd|th)\\b)|\\b(${NUMW}) (wins|losses|points)\\b|(?<![\\w-])(${NUMW})(?=${POINTS_COMPOUND.source})`,
       "gi",
     ),
   )) {

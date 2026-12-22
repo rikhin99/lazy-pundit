@@ -15,6 +15,7 @@ import {
 } from "../src/revision-prompt.ts";
 import { TRIGGER_KINDS } from "../src/stakes.ts";
 import { TRIGGER_WORDS } from "../src/validator/extract.ts";
+import { parseNum } from "../src/validator/numbers.ts";
 import {
   CLAIM_HEAVY,
   PLAIN_PROSE,
@@ -576,6 +577,18 @@ function only(team: number | null, text: string, over = {}) {
 }
 
 const UNMATCHED = "no stat in the evidence pack matches";
+
+/** The claims in a blurb on the week-8 fixture, with each one's reason. */
+function week8Claims(team: number | null, text: string) {
+  return validate(blurb(team, text)).claims.map((c) => [
+    c.text,
+    c.status,
+    c.reason,
+  ]);
+}
+// week 8: Bench Mob (sleeper:3) won by 2.71, Gus Bus (sleeper:1) by 55
+const MOB_MARGIN = "sleeper:3/w8.margin is 2.71";
+const GUS_MARGIN = "sleeper:1/w8.margin is 55";
 
 describe("a house rule's count", () => {
   const HIGH = {
@@ -2004,12 +2017,9 @@ describe("a streak said with its verb before the count", () => {
 });
 
 describe("a margin said as a counted points compound", () => {
-  /** The claims in a blurb on the week-8 fixture, with each one's reason. */
-  const judged = (team: number | null, text: string) =>
-    validate(blurb(team, text)).claims.map((c) => [c.text, c.status, c.reason]);
-  // week 8: Bench Mob (sleeper:3) won by 2.71, Gus Bus (sleeper:1) by 55
-  const MOB = "sleeper:3/w8.margin is 2.71";
-  const GUS = "sleeper:1/w8.margin is 55";
+  const judged = week8Claims;
+  const MOB = MOB_MARGIN;
+  const GUS = GUS_MARGIN;
 
   test.each([
     ["Bench Mob won by a ten-point margin.", "ten", MOB],
@@ -2049,10 +2059,97 @@ describe("a margin said as a counted points compound", () => {
   });
 });
 
+describe("a number word past fourteen", () => {
+  // week 8: Bench Mob also scored 126.89 and is on a W7 streak
+  const judged = week8Claims;
+  const MOB = MOB_MARGIN;
+  const GUS = GUS_MARGIN;
+
+  test.each([
+    ["twenty-four", 24],
+    ["twenty four", 24],
+    ["Fifty-Two", 52],
+    ["ninety-nine", 99],
+    ["fifteen", 15],
+    ["nineteen", 19],
+    ["thirty", 30],
+    ["fourteen", 14],
+  ])("%s reads as %s", (word, n) => {
+    expect(parseNum(word)).toEqual({ n, dp: 0 });
+  });
+
+  test.each([
+    "one hundred",
+    "a hundred",
+    "twenty-ten",
+    "four-twenty",
+    "twenty  four",
+  ])("%s reads as nothing", (word) => {
+    expect(parseNum(word)).toBeNull();
+  });
+
+  test.each([
+    ["Gus Bus won by fifty-five points.", "fifty-five points"],
+    ["Gus Bus won by fifty five points.", "fifty five points"],
+    ["Gus Bus won a fifty-five-point win.", "fifty-five"],
+    ["Gus Bus won a fifty five point win.", "fifty five"],
+  ])("intro: %s is verified, read whole", (text, claim) => {
+    expect(judged(null, text)).toEqual([[claim, "verified", GUS]]);
+  });
+
+  test.each([
+    ["Bench Mob won by twenty-four points.", "twenty-four points"],
+    ["Bench Mob won by thirty points.", "thirty points"],
+    ["Bench Mob won by fifteen points.", "fifteen points"],
+    ["Bench Mob won a twenty-four-point win.", "twenty-four"],
+  ])("intro: %s is wrong, quoting the whole number", (text, claim) => {
+    expect(judged(null, text)).toEqual([[claim, "wrong", MOB]]);
+  });
+
+  test("a counted streak reads the compound whole", () => {
+    expect(judged(null, "Bench Mob have won twenty-one straight.")).toEqual([
+      ["won twenty-one straight", "wrong", "sleeper:3/streak is W7"],
+    ]);
+  });
+
+  test("points against a team read the compound whole", () => {
+    expect(
+      judged(null, "Bench Mob scored twenty-four points more than Gus Bus."),
+    ).toEqual([
+      ["twenty-four points", "wrong", "sleeper:3/w8.points is 126.89"],
+    ]);
+  });
+
+  test("a points compound with no team is unchecked, as a small one is", () => {
+    expect(judged(null, "Nobody expects a twenty-four-point blowout.")).toEqual(
+      [["twenty-four", "unchecked", "no w8.margin to check against"]],
+    );
+  });
+
+  test.each([
+    "Gus Bus won by one hundred points.",
+    "Gus Bus won by one hundred fifty-five points.",
+    "Gus Bus won by one hundred fifty five points.",
+    "Bench Mob won by a hundred and twenty points.",
+    "Bench Mob won by a hundred and four points.",
+  ])("a hundred and above stay unread: %s", (text) => {
+    expect(judged(null, text)).toEqual([]);
+  });
+
+  test.each([
+    ["by [fifty-five]{ev=w8.margin}", "fifty-five", "verified"],
+    ["by [fifty five]{ev=w8.margin}", "fifty five", "verified"],
+    ["by [thirty]{ev=w8.margin}", "thirty", "wrong"],
+  ])("tagged, in Gus Bus's section: %s is %s", (text, claim, status) => {
+    expect(judged(1, `Won ${text}.`)).toEqual([
+      [claim, status, "w8.margin is 55"],
+    ]);
+  });
+});
+
 describe("a week named to open the sentence", () => {
   /** The claims in an intro on the week-8 fixture, with each one's reason. */
-  const judged = (text: string) =>
-    validate(blurb(null, text)).claims.map((c) => [c.text, c.status, c.reason]);
+  const judged = (text: string) => week8Claims(null, text);
   const NO_WEEK_5 = "no week 5 margin in the evidence pack";
 
   test.each([

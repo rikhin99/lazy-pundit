@@ -82,9 +82,10 @@ export const PLAIN_PROSE = [
   "Their ten point game plan made the trade a two point win-win.",
   // a week named to open the sentence, with no claim after it (#215)
   "In week 3, the kicker finally showed up, and this week nobody did.",
-  // a points compound whose number word runs past fourteen (#215)
-  "Nobody expects a twenty-four-point blowout.",
-  "Nobody expects a twenty four point blowout.",
+  // a number word past fourteen, compounds too, with no claim (#217)
+  "Twenty-four hours later, fifty-two people were still arguing about it.",
+  "The twenty-one-year-old rookie took thirty seconds to make a forty yard catch.",
+  "Ninety nine times out of a hundred, that pass is picked off by a twenty-point favourite's safety.",
   // a streak's verbs with no count after them (#216)
   "They lost the toss, won the crowd, got beaten deep, and dropped a pass straight into the end zone.",
   "They nearly lost the plot, almost won the crowd back, and lost their first fan straight away.",
@@ -384,6 +385,17 @@ export const TRUE_UNTAGGED: [number | null, string, (string | null)[]][] = [
     6,
     "Pete lost their third straight, while Bench Mob won their seventh straight and sit at 7-1.",
     ["streak", "sleeper:3/streak", "sleeper:3/record"],
+  ],
+  // a number word past fourteen, read whole (#217)
+  [
+    6,
+    "Gus Bus beat Pete by fifty-five points.",
+    ["sleeper:1/w8.result", "sleeper:1/w8.margin"],
+  ],
+  [
+    null,
+    "Gus Bus won a fifty five point win, and sit at 4-4 (Bench Mob are 7-1).",
+    ["sleeper:1/w8.margin", "sleeper:1/record", "sleeper:3/record"],
   ],
 ];
 
