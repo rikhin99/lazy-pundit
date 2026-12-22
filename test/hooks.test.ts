@@ -1218,24 +1218,21 @@ describe("the repo's hooks", () => {
   // word, and never read `gh label`, `gh release` or `gh repo edit`, so a
   // title, a label's name or a release's notes went out unread.
   test.each([
-    "gh api repos/o/r/issues -f title='Zorblax week'",
-    "gh api repos/o/r/issues/1 -X PATCH -f title='Zorblax week'",
-    "gh api repos/o/r/issues -F title='Zorblax week'",
-    "gh api repos/o/r/issues --raw-field title='Zorblax week'",
-    "gh api repos/o/r/labels -f name=Zorblax",
-    "gh api search/issues -f q=Zorblax",
-    "gh label create Zorblax",
-    "gh label edit bug --name Zorblax",
-    "gh label edit bug --description Zorblax",
-    "gh release create v1 --notes Zorblax",
-    "gh release edit v1 --notes Zorblax",
-    "gh release create v1 --notes-file c.md",
-    "gh release create v1 -F c.md",
-    "gh repo edit --description Zorblax",
-  ])("denylist-gh.sh refuses %s", (command) => {
-    expect(fromCall(command).status).toBe(2);
-  });
-  test.each([
+    ["gh api repos/o/r/issues -f title='Zorblax week'", 2],
+    ["gh api repos/o/r/issues/1 -X PATCH -f title='Zorblax week'", 2],
+    ["gh api repos/o/r/issues -F title='Zorblax week'", 2],
+    ["gh api repos/o/r/issues --raw-field title='Zorblax week'", 2],
+    ["gh api repos/o/r/labels -f name=Zorblax", 2],
+    ["gh api search/issues -f q=Zorblax", 2],
+    ["gh label create Zorblax", 2],
+    ["gh label edit bug --name Zorblax", 2],
+    ["gh label edit bug --description Zorblax", 2],
+    ["gh release create v1 --notes Zorblax", 2],
+    ["gh release edit v1 --notes Zorblax", 2],
+    ["gh release create v1 --notes-file c.md", 2],
+    ["gh release create v1 -F c.md", 2],
+    ["gh repo edit --description Zorblax", 2],
+    // Other forms with the same effect.
     ["gh  label  create Zorblax", 2],
     ["gh\tlabel create Zorblax", 2],
     [`g""h la'bel' create Zorblax`, 2],
