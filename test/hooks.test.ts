@@ -1302,6 +1302,21 @@ describe("the repo's hooks", () => {
     ["F=--body-file; gh pr create $F c.md --body-file clean.md", 2],
     ['gh pr comment "$N" -F clean.md', 0],
     ['gh issue close "$N" --comment x', 0],
+    // Each message's fix, followed, passes.
+    ["gh issue comment 1 --editor-ish x --body-file clean.md", 0],
+    ["gh pr comment 5 --body x", 0],
+    // In `gh pr review`, `-a` and `-r` take no value, so an `F` after one is
+    // a body-file flag; elsewhere `-a` is the assignee's.
+    ["gh pr review 1 -aF c.md", 2],
+    ["gh pr review 1 -rF c.md", 2],
+    ["gh pr review 1 -a -F c.md", 2],
+    ["gh pr review 1 -aF clean.md", 0],
+    ["gh issue create --title t -aF c.md", 0],
+    ["gh pr -R o/r review 1 -aF c.md", 2],
+    ["gh pr --repo o/r review 1 -aF c.md", 2],
+    ["gh pr --repo=o/r review 1 -aF c.md", 2],
+    ["gh -R o/r pr review 1 -aF c.md", 2],
+    ['gh issue create --title "pr review" -aF c.md', 0],
   ])(
     "denylist-gh.sh on a word that could expand to a flag or a cd, %s exits %i",
     (command, status) => {
@@ -1321,6 +1336,31 @@ describe("the repo's hooks", () => {
     expect(run.stderr).toBe(
       "denylist-gh.sh couldn't tell whether $C runs cd before gh, since the hook doesn't expand shell variables or $(…), so its text wasn't checked for real names: name the file by its absolute path.\n",
     );
+  });
+  test("denylist-gh.sh names a value after a flag it doesn't know, saying to write it out", () => {
+    const run = fromCall(
+      'gh issue comment 1 --editor-ish "$X" --body-file clean.md',
+    );
+    expect(run.stderr).toBe(
+      `denylist-gh.sh couldn't tell whether "$X" is --editor-ish's value or a flag, since the hook doesn't know --editor-ish or expand shell variables or $(…), so its text wasn't checked for real names: write "$X" out in full.\n`,
+    );
+  });
+  test("denylist-gh.sh names an optional number it can't tell, saying to write it out", () => {
+    const run = fromCall('gh pr comment "$N" --body x');
+    expect(run.stderr).toBe(
+      `denylist-gh.sh couldn't tell whether "$N" is the number or a flag, since the number is optional in gh pr comment and the hook doesn't expand shell variables or $(…), so its text wasn't checked for real names: write the number out in full.\n`,
+    );
+  });
+  test("denylist-gh.sh names gh repo edit's repository, not a number", () => {
+    const run = fromCall('gh repo edit "$R" --description x');
+    expect(run.stderr).toContain(
+      `couldn't tell whether "$R" is the repository or a flag, since the repository is optional in gh repo edit`,
+    );
+    expect(run.stderr).toContain("write the repository out in full.");
+  });
+  test("denylist-gh.sh doesn't call pr review's --comment a flag it doesn't know", () => {
+    const run = fromCall("gh pr review 1 --comment $F c.md");
+    expect(run.stderr).toContain("couldn't tell which flag $F is");
   });
 
   // Until #156 the hook read a `gh api` call only when its text held a body
@@ -1369,6 +1409,11 @@ describe("the repo's hooks", () => {
     ["gh api repos/o/r/issues/1 --jq .title | grep -F", 0],
     // gh's repo flag can come before the command.
     ["gh -R o/r label create Zorblax", 2],
+    ["gh label -R o/r create Zorblax", 2],
+    ["gh release --repo o/r create v1 --notes Zorblax", 2],
+    ["gh repo -R o/r edit --description Zorblax", 2],
+    ["gh issue --repo=o/r comment 1 --body Zorblax", 2],
+    ["gh pr -R o/r review 1 --body Zorblax", 2],
     ["gh --repo o/r release create v1 --notes-file c.md", 2],
     ["gh --repo=o/r issue create --title Zorblax", 2],
     ["gh -R o/r api repos/o/r/issues -f title=Zorblax", 2],

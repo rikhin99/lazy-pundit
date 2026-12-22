@@ -637,12 +637,8 @@ function bodyFiles(
     .filter((w): w is Word => w?.expands === true);
   const paths: string[] = [];
   for (const cmd of cmds) {
-    const unknownFlag = expandedFlag(cmd);
-    if (unknownFlag) {
-      return {
-        refusal: `couldn't tell which flag ${unknownFlag.raw} is, since the hook doesn't expand shell variables or $(…), ${UNCHECKED} write the flag out in full.`,
-      };
-    }
+    const refusal = expandedFlagRefusal(cmd);
+    if (refusal) return { refusal };
     for (const [k, w] of cmd.words.entries()) {
       // Brace expansion can make a flag of a word that isn't one.
       if (
@@ -745,31 +741,33 @@ function commandName(cmd: Command): Word | undefined {
 }
 
 /**
- * The first word of a `gh` command the shell could expand to a flag (#157):
- * one wholly an expansion, or whose text before it could start a body-file
- * flag (`--body-$X`, `-$X`). A flag's value, and the first positional word
- * after the subcommand (an issue or PR number, a tag, a label, an endpoint),
- * are exempt, since gh reads neither as a flag. Where the number is optional,
- * gh reads a flag in its place, so the word is exempt only before a body-file
- * flag written out, whose value gh keeps as the last; where there's no
- * number, never. In `gh pr review`, `-a`, `-r` and `--comment` take no value.
+ * Why the hook can't tell a word of a `gh` command the shell expands from a
+ * flag (#157): one wholly an expansion, or whose text before it could start
+ * a body-file flag (`--body-$X`, `-$X`). A flag's value, and the first
+ * positional word after the subcommand (an issue or PR number, a tag, a
+ * label, an endpoint), are exempt, since gh reads neither as a flag. Where
+ * the number is optional, gh reads a flag in its place, so the word is
+ * exempt only before a body-file flag written out, whose value gh keeps as
+ * the last; where there's no number, never. A word after a long flag the
+ * hook doesn't know may be its value, and gets a refusal of its own.
  */
-function expandedFlag(cmd: Command): Word | undefined {
+function expandedFlagRefusal(cmd: Command): string | undefined {
   const g = cmd.words.findIndex(isGh);
   if (g < 0) return undefined;
-  const subcommand: string[] = [];
-  let valueNext = false;
-  const review = () => subcommand.slice(0, 2).join(" ") === "pr review";
+  const review = runsPrReview(cmd);
   const takesValue = (letter: string) =>
-    (VALUE_LETTERS.has(letter) || letter === "F") &&
-    !(review() && "ar".includes(letter));
+    letter === "F" || letterTakesValue(letter, review);
   const bodyFlagAfter = (k: number) =>
     cmd.words.some((_, j) => j > k && bodyFlag(cmd, j) !== undefined);
+  const expands = `the hook doesn't expand shell variables or $(…), ${UNCHECKED}`;
+  const subcommand: string[] = [];
+  let skipValue = false;
+  let unknownFlag: string | undefined;
   for (let k = g + 1; k < cmd.words.length; k++) {
     const w = cmd.words[k];
     if (!w) break;
-    if (valueNext) {
-      valueNext = false;
+    if (skipValue) {
+      skipValue = false;
       continue;
     }
     const v = w.value;
@@ -781,24 +779,66 @@ function expandedFlag(cmd: Command): Word | undefined {
           (lead.startsWith("-") && ![...lead.slice(1)].some(takesValue));
       const subcommandLength = subcommand[0] === "api" ? 1 : 2;
       const name = subcommand.join(" ");
-      const number =
+      const numberPlace =
         lead === "" &&
         subcommand.length === subcommandLength &&
-        !NO_NUMBER.has(name) &&
-        (!OPTIONAL_NUMBER.has(name) || bodyFlagAfter(k));
-      if (couldStart && !number) return w;
+        !NO_NUMBER.has(name);
+      const optional = OPTIONAL_NUMBER.has(name);
+      if (couldStart && !(numberPlace && (!optional || bodyFlagAfter(k)))) {
+        if (unknownFlag && lead === "") {
+          return `couldn't tell whether ${w.raw} is ${unknownFlag}'s value or a flag, since the hook doesn't know ${unknownFlag} or expand shell variables or $(…), ${UNCHECKED} write ${w.raw} out in full.`;
+        }
+        if (numberPlace) {
+          const place = name === "repo edit" ? "repository" : "number";
+          return `couldn't tell whether ${w.raw} is the ${place} or a flag, since the ${place} is optional in gh ${name} and ${expands} write the ${place} out in full.`;
+        }
+        return `couldn't tell which flag ${w.raw} is, since ${expands} write the flag out in full.`;
+      }
     }
-    if (v.startsWith("--")) {
-      const name = v.slice(2);
-      valueNext = VALUE_FLAGS.has(name) && !(review() && name === "comment");
-    } else if (/^-[^-]/.test(v)) {
-      const j = [...v.slice(1)].findIndex(takesValue);
-      valueNext = j === v.length - 2;
+    unknownFlag = undefined;
+    if (v.startsWith("-") && v !== "-") {
+      skipValue = valueNext(v, review);
+      const known = review && v === "--comment";
+      if (/^--[^=]+$/.test(v) && !skipValue && !known) unknownFlag = v;
     } else {
       subcommand.push(v);
     }
   }
   return undefined;
+}
+
+/**
+ * Whether `cmd` runs `gh pr review`, whose `-a`, `-r` and `--comment` take no
+ * value: its first two words after `gh` that are neither a flag nor a
+ * flag's value (`gh pr -R o/r review`).
+ */
+function runsPrReview(cmd: Command): boolean {
+  const g = cmd.words.findIndex(isGh);
+  if (g < 0) return false;
+  const subcommand: string[] = [];
+  for (let k = g + 1; k < cmd.words.length && subcommand.length < 2; k++) {
+    const v = cmd.words[k]?.value ?? "";
+    if (valueNext(v, false)) k++;
+    else if (!v.startsWith("-")) subcommand.push(v);
+  }
+  return subcommand.join(" ") === "pr review";
+}
+
+/** Whether the word after `gh`'s flag `v` is the flag's value. */
+function valueNext(v: string, review: boolean): boolean {
+  if (v.startsWith("--")) {
+    const name = v.slice(2);
+    return VALUE_FLAGS.has(name) && !(review && name === "comment");
+  }
+  const j = [...v.slice(1)].findIndex(
+    (l) => l === "F" || letterTakesValue(l, review),
+  );
+  return /^-[^-]/.test(v) && j === v.length - 2;
+}
+
+/** Whether `gh`'s one-letter flag takes a value, so what follows it is that. */
+function letterTakesValue(letter: string, review: boolean): boolean {
+  return VALUE_LETTERS.has(letter) && !(review && "ar".includes(letter));
 }
 
 /** Whether a word is `gh`, run by name or by path. */
@@ -848,7 +888,7 @@ function bodyFlag(cmd: Command, k: number): BodyFlag | undefined {
         field = api;
         break;
       }
-      if (VALUE_LETTERS.has(letter)) break;
+      if (letterTakesValue(letter, runsPrReview(cmd))) break;
     }
   }
   if (rest === undefined) return undefined;

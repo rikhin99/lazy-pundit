@@ -10,8 +10,10 @@ cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // ""')
 # Quotes and backslashes are dropped first, since `g""h iss'ue'` still runs
 # `gh issue` (#155). Every `gh api` call is read, even one that only reads,
 # since a search query or a title is text as a body is, and gh's flags (`-R
-# o/r`) may come before the command (#156).
-printf '%s' "$cmd" | tr -d "\"'\\\\" | grep -Eq 'gh([[:space:]]+-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+((issue|pr)[[:space:]]+(create|comment|edit|close|review|merge)|(label|release)[[:space:]]+(create|edit)|repo[[:space:]]+edit|api)\b' || exit 0
+# o/r`) may come before the command (#156), or between its two words (`gh pr
+# -R o/r review`, #157).
+flags='([[:space:]]+-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?)*'
+printf '%s' "$cmd" | tr -d "\"'\\\\" | grep -Eq "gh$flags[[:space:]]+((issue|pr)$flags[[:space:]]+(create|comment|edit|close|review|merge)|(label|release)$flags[[:space:]]+(create|edit)|repo$flags[[:space:]]+edit|api)\b" || exit 0
 
 refuse() {
   printf 'denylist-gh.sh %s\n' "$1" >&2
