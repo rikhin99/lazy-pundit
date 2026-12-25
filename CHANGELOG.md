@@ -12,6 +12,14 @@ Releases are hand-cut 0.x tags, installed with `npm i -g github:rikhin99/lazy-pu
 - `check` now reads the verb before a streak's count, as in `lost nine straight`, `won two in a row`, `dropped nine consecutive`, `lost their last nine straight` or `won their ninth straight`, and checks which way the streak runs as well as how long it is, the way "nine straight losses" is: a team on a winning streak said to have "lost nine straight" is a hard problem. It used to pass, since only the length was checked. "won" and "beaten" count as wins, "lost" and "dropped" as losses, and a tagged claim such as `[lost 9 straight]{ev=streak}` is checked the same way. A count with no verb or noun, or with another verb (`taken nine straight`), still counts only its length. An uncited hedged one, such as `nearly lost nine straight` or `almost won two in a row`, says something that didn't quite happen, so it gets a soft "unchecked" rather than a hard problem. The same check runs on a keyed `draft`'s and a hand-in's blurbs.
 - `check` now reads number words up to ninety-nine, such as `fifteen`, `thirty` or `twenty-four` (also written `twenty four`), as one whole number, wherever it reads `ten`: margins, points, streaks, places, tiers, moves and tagged claims. "won by twenty-four points" used to be read as "four points" and called wrong when the margin was 23.9, and "won by thirty points" wasn't checked at all. "A hundred" and above are still not read, so write those in digits. Ordinals now run to `ninety-ninth` the same way, so "sit twenty-first" is no longer read as "first". A number with `and a half` after it (`twenty-four and a half`, `24 and a half`) is read with the half, and one with `-ish` (`twenty-ish`, `55-ish`) is checked loosely, the way "about twenty" is: `[twenty-four and a half]` used to pass against a 23.9 margin.
 
+### Not in it yet
+
+- Yahoo leagues.
+- `season add` and `handles`, for carrying a workspace into a new season.
+- Playoff status for leagues with median scoring or divisions (#159).
+- Setting up a Sleeper league before its draft (#141).
+- A way back to an earlier answer in `init` (#103).
+
 ## 0.1.5
 
 ### Changed
